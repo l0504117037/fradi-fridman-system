@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { Modal as AntModal } from "antd";
 
 interface ModalProps {
   title: string;
@@ -8,16 +9,8 @@ interface ModalProps {
 
 export default function Modal({ title, onClose, children }: ModalProps) {
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button className="modal-close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
-      </div>
-    </div>
+    <AntModal title={title} open onCancel={onClose} footer={null} destroyOnClose centered>
+      <div className="modal-body">{children}</div>
+    </AntModal>
   );
 }

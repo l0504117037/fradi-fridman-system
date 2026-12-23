@@ -1,13 +1,47 @@
+@import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&family=Rubik:wght@400;500;600;700&display=swap");
+
+:root {
+  --wine: #4A1228;
+  --wine-light: #6B1C3A;
+  --rose: #8B3A5A;
+  --rose-dark: #6B1C3A;
+  --gold: #C4955A;
+  --gold-dark: #A87840;
+  --gold-light: #E8C8D0;
+  --cream: #FAF6F0;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-family: "Rubik", "Segoe UI", Tahoma, Arial, sans-serif;
   direction: rtl;
-  background: #FAF6F0;
+  background: linear-gradient(160deg, #FDF9F4 0%, #F3E8DA 100%);
+  background-attachment: fixed;
   color: #222;
+}
+
+::selection {
+  background: var(--gold);
+  color: #fff;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d8bfa3;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
 }
 
 /* ── Top Navbar ── */
@@ -15,29 +49,33 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #4A1228;
-  padding: 0.6rem 1.5rem;
-  border-bottom: 2px solid #C4955A;
+  background: linear-gradient(120deg, var(--wine) 0%, #5E1730 100%);
+  padding: 0.75rem 1.75rem;
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   position: sticky;
   top: 0;
   z-index: 200;
 }
 .top-navbar-logo {
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: #C4955A;
-  letter-spacing: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: "Frank Ruhl Libre", serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--gold);
+  letter-spacing: 3px;
 }
-.top-navbar-back {
-  background: none;
-  border: none;
-  color: #E8C8D0;
+.top-navbar-back,
+.top-navbar-back.ant-btn {
+  color: var(--gold-light) !important;
   font-size: 0.85rem;
-  cursor: pointer;
-  font-family: inherit;
   padding: 0;
+  height: auto;
 }
-.top-navbar-back:hover { color: #C4955A; }
+.top-navbar-back:hover,
+.top-navbar-back.ant-btn:hover { color: var(--gold) !important; }
 
 .app-layout {
   display: flex;
@@ -46,53 +84,59 @@ body {
 
 /* Sidebar */
 .sidebar {
-  width: 200px;
-  background: #4A1228;
+  width: 210px;
+  background: linear-gradient(185deg, var(--wine) 0%, #3A0E1F 100%);
   color: #fff;
-  padding: 1rem;
+  padding: 1rem 0;
   flex-shrink: 0;
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.12);
 }
 
-.sidebar-title {
-  display: none;
+.sidebar .ant-menu {
+  font-size: 0.95rem;
+  font-weight: 500;
 }
 
-.sidebar ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.sidebar .ant-menu-item {
+  margin: 4px 10px !important;
+  width: calc(100% - 20px);
+  border-radius: 8px !important;
+  transition: transform 0.15s, background 0.2s;
 }
 
-.sidebar a {
-  display: block;
-  padding: 0.6rem 0.8rem;
-  color: #E8C8D0;
-  text-decoration: none;
-  border-radius: 6px;
+.sidebar .ant-menu-item:hover {
+  transform: translateX(-2px);
 }
 
-.sidebar a:hover {
-  background: #6B1C3A;
-}
-
-.sidebar a.active {
-  background: #C4955A;
-  color: #fff;
+.sidebar .ant-menu-item-selected {
+  background: linear-gradient(120deg, var(--gold) 0%, var(--gold-dark) 100%) !important;
+  box-shadow: 0 2px 8px rgba(196, 149, 90, 0.4);
+  font-weight: 600;
 }
 
 .main-content {
   flex: 1;
-  padding: 1.5rem;
+  padding: 1.75rem;
   overflow-x: auto;
   position: relative;
 }
 
+.page {
+  background: #fff;
+  border-radius: 18px;
+  padding: 1.75rem 2rem;
+  box-shadow: 0 8px 28px rgba(74, 18, 40, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+}
 
 .page h1 {
   margin-top: 0;
+  font-family: "Frank Ruhl Libre", serif;
+  font-weight: 700;
+  color: var(--wine);
+  letter-spacing: 0.5px;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid #F2E4D4;
+  margin-bottom: 1.25rem;
 }
 
 /* Calendar */
@@ -105,12 +149,19 @@ body {
 }
 
 .calendar-header button {
-  padding: 0.5rem 1rem;
+  padding: 0.5rem 1.1rem;
   border: none;
-  border-radius: 6px;
-  background: #8B3A5A;
+  border-radius: 8px;
+  background: linear-gradient(120deg, var(--rose) 0%, var(--rose-dark) 100%);
   color: #fff;
   cursor: pointer;
+  box-shadow: 0 2px 6px rgba(139, 58, 90, 0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.calendar-header button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(139, 58, 90, 0.4);
 }
 
 .calendar-table-wrapper {
@@ -121,21 +172,24 @@ body {
   width: 100%;
   border-collapse: collapse;
   background: #fff;
-  border-radius: 8px;
+  border-radius: 10px;
   table-layout: fixed;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .calendar-table th,
 .calendar-table td {
-  border: 1px solid #eee;
+  border: 1px solid #f0ece6;
   padding: 0.4rem;
   vertical-align: top;
   text-align: center;
 }
 
 .calendar-table th {
-  background: #f0f0f5;
+  background: #FAF4EC;
+  font-weight: 600;
   font-size: 0.85rem;
+  color: var(--wine);
 }
 
 .hebrew-date {
@@ -148,8 +202,8 @@ body {
   width: 70px;
   font-weight: bold;
   font-size: 0.8rem;
-  color: #666;
-  background: #f0f0f5;
+  color: var(--rose);
+  background: #FAF4EC;
   text-align: center;
   vertical-align: middle;
 }
@@ -160,11 +214,11 @@ body {
 }
 
 .calendar-cell.disabled {
-  background: #f5f5f5;
+  background: #f7f5f3;
 }
 
 .extra-cell {
-  background: #fafaff;
+  background: #fdfbf9;
 }
 
 .extra-label {
@@ -177,18 +231,22 @@ body {
 .appt-chip {
   position: relative;
   background: #F9EDF1;
-  border: 1px solid #8B3A5A;
-  border-radius: 6px;
+  border: 1px solid var(--rose);
+  border-radius: 8px;
   padding: 0.3rem;
   padding-top: 1.1rem;
   margin-bottom: 0.25rem;
   cursor: pointer;
   font-size: 0.78rem;
   text-align: right;
+  box-shadow: 0 1px 3px rgba(139, 58, 90, 0.12);
+  transition: transform 0.12s, box-shadow 0.12s;
 }
 
 .appt-chip:hover {
   background: #F2DDE4;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(139, 58, 90, 0.25);
 }
 
 .chip-delete {
@@ -219,7 +277,7 @@ body {
   padding: 0 4px;
   border: none;
   border-radius: 4px;
-  background: #C4955A;
+  background: var(--gold);
   color: #fff;
   font-size: 0.65rem;
   line-height: 16px;
@@ -227,7 +285,7 @@ body {
 }
 
 .chip-history:hover {
-  background: #A87840;
+  background: var(--gold-dark);
 }
 
 .chip-time {
@@ -254,46 +312,19 @@ body {
 
 .add-chip-btn {
   width: 100%;
-  border: 1px dashed #bbb;
+  border: 1px dashed #c9a9a9;
   background: none;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0.2rem;
   cursor: pointer;
   color: #999;
   font-size: 0.8rem;
+  transition: background 0.15s, color 0.15s;
 }
 
 .add-chip-btn:hover {
-  background: #f0f0ff;
-  color: #6c5ce7;
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
-}
-
-.modal {
-  background: #fff;
-  border-radius: 8px;
-  padding: 1rem 1.5rem;
-  min-width: 320px;
-  max-width: 90vw;
-  max-height: 85vh;
-  overflow-y: auto;
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1rem;
+  background: #F9EDF1;
+  color: var(--rose);
 }
 
 .monthly-nav {
@@ -309,20 +340,23 @@ body {
   font-weight: bold;
   min-width: 110px;
   text-align: center;
+  color: var(--wine);
 }
 
 .nav-arrow {
-  background: none;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 2px 8px;
+  background: #fff;
+  border: 1px solid #e8dcc8;
+  border-radius: 6px;
+  padding: 2px 10px;
   cursor: pointer;
   font-size: 1rem;
   line-height: 1.4;
+  transition: background 0.15s;
 }
 
 .nav-arrow:hover {
-  background: #f0f0f0;
+  background: #FAF4EC;
+  border-color: var(--gold);
 }
 
 .amount-paid {
@@ -356,13 +390,6 @@ body {
   overflow-x: auto;
 }
 
-.modal-close {
-  background: none;
-  border: none;
-  font-size: 1.2rem;
-  cursor: pointer;
-}
-
 /* Forms */
 .form {
   display: flex;
@@ -375,6 +402,7 @@ body {
   flex-direction: column;
   gap: 0.25rem;
   font-size: 0.9rem;
+  color: #555;
 }
 
 .form-row {
@@ -389,29 +417,87 @@ body {
 .form input,
 .form select,
 .form textarea {
-  padding: 0.4rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 4px 11px;
+  height: 36px;
+  border: 1px solid #ddd0bd;
+  border-radius: 8px;
   font-family: inherit;
+  font-size: 0.9rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form textarea {
+  height: auto;
+  min-height: 70px;
+}
+
+.form input:focus,
+.form select:focus,
+.form textarea:focus {
+  outline: none;
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(139, 58, 90, 0.12);
 }
 
 .form button {
-  padding: 0.5rem 1rem;
+  padding: 6px 20px;
+  height: 38px;
   border: none;
-  border-radius: 6px;
-  background: #8B3A5A;
+  border-radius: 9px;
+  background: linear-gradient(120deg, var(--rose) 0%, var(--rose-dark) 100%);
   color: #fff;
   cursor: pointer;
   align-self: flex-start;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  box-shadow: 0 3px 8px rgba(139, 58, 90, 0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.form button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(139, 58, 90, 0.4);
 }
 
 .form button:disabled {
   opacity: 0.6;
   cursor: default;
+  transform: none;
 }
 
 .error {
   color: #d63031;
+}
+
+/* Login page */
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-form {
+  background: #fff;
+  padding: 2.5rem;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(74, 18, 40, 0.15);
+  width: 320px;
+}
+
+.login-form h1 {
+  margin: 0 0 1.25rem;
+  font-family: "Frank Ruhl Libre", serif;
+  color: var(--wine);
+  font-size: 1.4rem;
+  text-align: center;
+}
+
+.login-form button {
+  align-self: stretch;
+  text-align: center;
+  margin-top: 0.5rem;
 }
 
 /* Tables */
@@ -419,61 +505,78 @@ table {
   width: 100%;
   border-collapse: collapse;
   background: #fff;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 th,
 td {
-  padding: 0.6rem;
-  border-bottom: 1px solid #eee;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid #f2ede4;
   text-align: right;
 }
 
 th {
-  background: #f0f0f5;
+  background: #FAF4EC;
+  font-weight: 600;
+  color: var(--wine);
+  font-size: 0.9rem;
+}
+
+tr {
+  transition: background 0.12s;
 }
 
 tr:hover td {
-  background: #fafafa;
+  background: #FDF9F4;
 }
 
 .toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 
 .btn {
-  padding: 0.5rem 1rem;
+  padding: 6px 20px;
+  height: 38px;
   border: none;
-  border-radius: 6px;
-  background: #8B3A5A;
+  border-radius: 9px;
+  background: linear-gradient(120deg, var(--rose) 0%, var(--rose-dark) 100%);
   color: #fff;
   cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  box-shadow: 0 3px 8px rgba(139, 58, 90, 0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
 }
 
 .btn:hover:not(:disabled) {
-  background: #6B1C3A;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(139, 58, 90, 0.4);
 }
 
 .btn-secondary {
-  background: #C4955A;
+  background: linear-gradient(120deg, var(--gold) 0%, var(--gold-dark) 100%);
+  box-shadow: 0 3px 8px rgba(196, 149, 90, 0.35);
 }
 
 .btn-secondary:hover {
-  background: #A87840;
+  box-shadow: 0 5px 12px rgba(196, 149, 90, 0.45);
 }
 
 .btn-danger {
-  background: #d63031;
+  background: linear-gradient(120deg, #e25555 0%, #d63031 100%);
+  box-shadow: 0 3px 8px rgba(214, 48, 49, 0.3);
 }
 
 .link-btn {
   background: none;
   border: none;
-  color: #8B3A5A;
+  color: var(--rose);
   cursor: pointer;
   padding: 0;
   text-decoration: underline;
@@ -496,16 +599,22 @@ tr:hover td {
 .summary-cards {
   display: flex;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
   flex-wrap: wrap;
 }
 
 .summary-card {
   background: #fff;
-  border-radius: 8px;
-  padding: 1rem;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
   min-width: 140px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 3px 10px rgba(74, 18, 40, 0.07);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(74, 18, 40, 0.12);
 }
 
 .summary-card .label {
@@ -514,8 +623,9 @@ tr:hover td {
 }
 
 .summary-card .value {
-  font-size: 1.4rem;
-  font-weight: bold;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-family: "Frank Ruhl Libre", serif;
 }
 
 .summary-section {
@@ -524,19 +634,27 @@ tr:hover td {
 
 .summary-section h2 {
   margin-bottom: 0.5rem;
+  font-family: "Frank Ruhl Libre", serif;
+  color: var(--wine);
 }
 
 /* ── search box ── */
 .search-box { position: relative; display: inline-flex; align-items: center; }
 .search-input {
-  padding: 0.35rem 1.6rem 0.35rem 0.7rem;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  padding: 4px 1.6rem 4px 0.7rem;
+  height: 36px;
+  border: 1px solid #ddd0bd;
+  border-radius: 8px;
   font-size: 0.9rem;
   font-family: inherit;
-  min-width: 180px;
+  min-width: 200px;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
-.search-input:focus { outline: none; border-color: #C4955A; }
+.search-input:focus {
+  outline: none;
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(139, 58, 90, 0.12);
+}
 .search-reset {
   position: absolute;
   left: 6px;
@@ -548,22 +666,28 @@ tr:hover td {
   padding: 0;
   line-height: 1;
 }
-.search-reset:hover { color: #333; }
+.search-reset:hover { color: var(--rose); }
 
 .back-link {
   display: inline-block;
   margin-bottom: 1rem;
-  color: #6c5ce7;
+  color: var(--rose);
   text-decoration: none;
+  font-weight: 500;
+}
+
+.back-link:hover {
+  color: var(--wine);
+  text-decoration: underline;
 }
 
 /* היסטוריית לקוחה */
 .history-row.highlighted td {
-  background: #fff3cd;
+  background: #fdf1d9;
 }
 
 .payments-row td {
-  background: #fafafa;
+  background: #FAF4EC;
 }
 
 .payments-table {
@@ -593,8 +717,8 @@ tr:hover td {
 .summary-card--expense { border-top: 3px solid #e17055; }
 .summary-card--expense .value { color: #e17055; }
 
-.summary-card--profit { border-top: 3px solid #C4955A; }
-.summary-card--profit .value { color: #C4955A; }
+.summary-card--profit { border-top: 3px solid var(--gold); }
+.summary-card--profit .value { color: var(--gold-dark); }
 
 /* ── year navigation ── */
 .year-nav {
@@ -604,6 +728,7 @@ tr:hover td {
   margin-bottom: 1rem;
   font-weight: bold;
   font-size: 1.1rem;
+  color: var(--wine);
 }
 
 .year-nav-label {
@@ -640,26 +765,28 @@ tr:hover td {
 .month-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 0.5rem;
+  gap: 0.6rem;
   margin-bottom: 1rem;
 }
 
 .month-cell {
   background: #fff;
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 0.6rem 0.8rem;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.07);
+  box-shadow: 0 2px 6px rgba(74, 18, 40, 0.07);
   cursor: pointer;
   border: 2px solid transparent;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .month-cell:hover:not(.month-cell--empty) {
-  border-color: #6c5ce7;
+  border-color: var(--gold);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(74, 18, 40, 0.12);
 }
 
 .month-cell--selected {
-  border-color: #C4955A !important;
+  border-color: var(--gold) !important;
   background: #FDF6EC;
 }
 
@@ -672,6 +799,7 @@ tr:hover td {
   font-weight: 600;
   font-size: 0.9rem;
   margin-bottom: 0.2rem;
+  color: var(--wine);
 }
 
 .month-cell-income {
@@ -692,10 +820,11 @@ tr:hover td {
 /* ── month detail panel ── */
 .month-detail {
   background: #fff;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 2px solid #00b894;
   padding: 1rem 1.2rem;
   margin-bottom: 1rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
 }
 
 .month-detail-header {
@@ -708,20 +837,23 @@ tr:hover td {
 .month-detail-title {
   font-size: 1.05rem;
   font-weight: bold;
+  font-family: "Frank Ruhl Libre", serif;
+  color: var(--wine);
 }
 
 .month-detail-close {
-  background: none;
+  background: #fff;
   border: 1px solid #ddd;
   border-radius: 6px;
   padding: 3px 10px;
   cursor: pointer;
   font-size: 0.85rem;
   color: #666;
+  transition: background 0.15s;
 }
 
 .month-detail-close:hover {
-  background: #f5f5f5;
+  background: #FAF4EC;
 }
 
 /* ── category type badges in detail table ── */

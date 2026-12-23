@@ -1,4 +1,7 @@
 import express from "express";
+import path from "path";
+import fs from "fs";
+import cors from "cors";
 import testRoutes from "./routes/tast.route";
 import customerRoutes from "./routes/customerRoutes";
 import productRoutes from "./routes/productRoutes";
@@ -10,25 +13,43 @@ import wigRoutes from "./routes/wigRoutes";
 import appointmentRoutes from "./routes/appointmentRoutes";
 import reportRoutes from "./routes/reportRoutes";
 import hairdresserRoutes from "./routes/hairdresserRoutes";
+import authRoutes from "./routes/authRoutes";
+import { authMiddleware, requireRole } from "./middleware/auth";
 
 const app = express();
 
+app.use(cors());
 app.use(express.json());
 
+// Auth routes — public (no middleware)
+app.use("/api/auth", authRoutes);
+
+// Appointments — any authenticated user (manager or employee)
+app.use("/api/appointments", authMiddleware, appointmentRoutes);
+
+// All other routes — manager only
 app.use("/api", testRoutes);
-app.use("/api/products", productRoutes);
-app.use("/api/customers", customerRoutes);
-app.use("/api/suppliers", supplierRoutes);
-app.use("/api/services", serviceRoutes);
-app.use("/api/wigs", wigRoutes);
-app.use("/api/appointments", appointmentRoutes);
-app.use("/api/reports", reportRoutes);
-app.use("/api/hairdressers", hairdresserRoutes);
+app.use("/api/products", authMiddleware, requireRole("manager"), productRoutes);
+// Customers — read access for any authenticated role (needed for the calendar's
+// customer picker); write access is restricted per-route inside customerRoutes.
+app.use("/api/customers", authMiddleware, customerRoutes);
+app.use("/api/suppliers", authMiddleware, requireRole("manager"), supplierRoutes);
+app.use("/api/services", authMiddleware, requireRole("manager"), serviceRoutes);
+app.use("/api/wigs", authMiddleware, requireRole("manager"), wigRoutes);
+app.use("/api/reports", authMiddleware, requireRole("manager"), reportRoutes);
+app.use("/api/hairdressers", authMiddleware, requireRole("manager"), hairdresserRoutes);
+app.use("/api/employees", authMiddleware, requireRole("manager"), employeeRoutes);
+app.use("/api/employees-monthly", authMiddleware, requireRole("manager"), employeeMonthlyRoutes);
 
-
-
-app.use("/api/employees", employeeRoutes);
-app.use("/api/employees-monthly", employeeMonthlyRoutes);
+// Production: serve the built frontend (frontend/dist) from the same server,
+// and send index.html for any non-API route so React Router works on refresh.
+const frontendDist = path.join(__dirname, "../../frontend/dist");
+if (fs.existsSync(frontendDist)) {
+  app.use(express.static(frontendDist));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(frontendDist, "index.html"));
+  });
+}
 
 export default app;
-

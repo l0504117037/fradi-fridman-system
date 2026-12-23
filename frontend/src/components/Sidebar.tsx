@@ -1,30 +1,51 @@
-import { NavLink } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Menu } from "antd";
+import {
+  CalendarOutlined,
+  UserOutlined,
+  ShopOutlined,
+  CrownOutlined,
+  AppstoreOutlined,
+  StarOutlined,
+  TeamOutlined,
+  IdcardOutlined,
+  BarChartOutlined,
+} from "@ant-design/icons";
+import { useAuth } from "../auth/AuthContext";
 
 const links = [
-  { to: "/", label: "לוח שנה", end: true },
-  { to: "/customers", label: "לקוחות", end: false },
-  { to: "/suppliers", label: "ספקים", end: false },
-  { to: "/wigs", label: "פאות", end: false },
-  { to: "/products", label: "מוצרים", end: false },
-  { to: "/services", label: "שירותים", end: false },
-  { to: "/hairdressers", label: "פאניות", end: false },
-  { to: "/employees", label: "עובדות", end: false },
-  { to: "/summaries", label: "סיכומים", end: false },
+  { to: "/", label: "לוח שנה", end: true, icon: <CalendarOutlined />, managerOnly: false },
+  { to: "/customers", label: "לקוחות", end: false, icon: <UserOutlined />, managerOnly: true },
+  { to: "/suppliers", label: "ספקים", end: false, icon: <ShopOutlined />, managerOnly: true },
+  { to: "/wigs", label: "פאות", end: false, icon: <CrownOutlined />, managerOnly: true },
+  { to: "/products", label: "מוצרים", end: false, icon: <AppstoreOutlined />, managerOnly: true },
+  { to: "/services", label: "שירותים", end: false, icon: <StarOutlined />, managerOnly: true },
+  { to: "/hairdressers", label: "פאניות", end: false, icon: <TeamOutlined />, managerOnly: true },
+  { to: "/employees", label: "עובדות", end: false, icon: <IdcardOutlined />, managerOnly: true },
+  { to: "/summaries", label: "סיכומים", end: false, icon: <BarChartOutlined />, managerOnly: true },
 ];
 
 export default function Sidebar() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+
+  const visibleLinks = links.filter((link) => !link.managerOnly || user?.role === "manager");
+
+  const selectedKey =
+    visibleLinks.find((link) => (link.end ? location.pathname === link.to : location.pathname.startsWith(link.to)))?.to ??
+    "/";
+
   return (
     <nav className="sidebar">
-      <h2 className="sidebar-title">ניהול</h2>
-      <ul>
-        {links.map((link) => (
-          <li key={link.to}>
-            <NavLink to={link.to} end={link.end} className={({ isActive }) => (isActive ? "active" : "")}>
-              {link.label}
-            </NavLink>
-          </li>
-        ))}
-      </ul>
+      <Menu
+        theme="dark"
+        mode="inline"
+        selectedKeys={[selectedKey]}
+        onClick={({ key }) => navigate(key)}
+        items={visibleLinks.map((link) => ({ key: link.to, label: link.label, icon: link.icon }))}
+        style={{ background: "transparent", border: "none" }}
+      />
     </nav>
   );
 }
