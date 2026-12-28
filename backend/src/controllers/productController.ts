@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { isManager } from "../middleware/auth";
 import Product from "../models/Product";
 
 // Create product
@@ -17,7 +18,7 @@ export const getProducts = async (req: Request, res: Response) => {
   try {
     const { search } = req.query;
     const filter = search ? { type: { $regex: search, $options: "i" } } : {};
-    const products = await Product.find(filter);
+    const products = await Product.find(filter).select(isManager(req) ? "" : "type price quantity");
     res.json(products);
   } catch (err) {
     if (err instanceof Error) res.status(500).json({ error: err.message });

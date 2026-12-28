@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { isManager } from "../middleware/auth";
 import Wig from "../models/Wig";
 
 const getErrorMessage = (err: unknown): string => {
@@ -29,7 +30,9 @@ export const getWigs = async (req: Request, res: Response) => {
           { size:  { $regex: search, $options: "i" } },
         ]}
       : {};
-    const wigs = await Wig.find(filter).populate("supplier");
+    const wigs = isManager(req)
+      ? await Wig.find(filter).populate("supplier")
+      : await Wig.find(filter).select("name category price quantity");
     res.json(wigs);
   } catch (err) {
     res.status(500).json({ error: getErrorMessage(err) });

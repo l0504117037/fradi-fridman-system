@@ -108,3 +108,25 @@ export const getCurrentMonthKey = (): string => {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
 };
+
+// מעבר של מספר חודשים קדימה או אחורה, בפורמט "YYYY-MM"
+export const shiftMonthKey = (month: string, by: number): string => {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(y, m - 1 + by, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+// "YYYY-MM-DD" -> "dd/MM/yyyy"
+export const formatDateKey = (key: string): string => key.split("-").reverse().join("/");
+
+// שעה לפי שעון ישראל: HH:MM (או HH:MM:SS)
+export const formatIsraelTime = (value: string | Date, seconds = false): string =>
+  new Date(value).toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Jerusalem",
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(seconds && { second: "2-digit" }),
+  });
+
+// כמות שעות, עד שתי ספרות אחרי הנקודה
+export const formatHoursAmount = (n: number): string => n.toLocaleString("he-IL", { maximumFractionDigits: 2 });

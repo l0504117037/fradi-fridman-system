@@ -7,6 +7,9 @@ import Wig from "../models/Wig";
 import Service from "../models/Service";
 import { addMonths } from "../utils/date";
 
+// ללוח השנה מספיקים פרטי הקשר של הלקוחה, בלי רכישות ותשלומים
+const CUSTOMER_FIELDS = "firstname lastname phone";
+
 const getErrorMessage = (err: unknown): string => {
   if (err instanceof Error) return err.message;
   return String(err);
@@ -188,9 +191,9 @@ export const createAppointment = async (req: Request, res: Response) => {
       refItemId,
     });
 
-    await appointment.populate("customer");
+    await appointment.populate("customer", CUSTOMER_FIELDS);
 
-    res.status(201).json({ appointment, customer });
+    res.status(201).json({ appointment });
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
@@ -210,7 +213,7 @@ export const getAppointments = async (req: Request, res: Response) => {
     }
 
     const appointments = await Appointment.find(filter)
-      .populate("customer")
+      .populate("customer", CUSTOMER_FIELDS)
       .sort({ date: 1, time: 1 });
 
     await Promise.all(appointments.map((a) => backfillRefItem(a)));
@@ -224,7 +227,7 @@ export const getAppointments = async (req: Request, res: Response) => {
 // Read one
 export const getAppointment = async (req: Request, res: Response) => {
   try {
-    const appointment = await Appointment.findById(req.params.id).populate("customer");
+    const appointment = await Appointment.findById(req.params.id).populate("customer", CUSTOMER_FIELDS);
     if (!appointment) return res.status(404).json({ error: "Appointment not found" });
     await backfillRefItem(appointment);
     res.json(appointment);
@@ -283,9 +286,9 @@ export const updateAppointment = async (req: Request, res: Response) => {
 
     await customer.save();
     await appointment.save();
-    await appointment.populate("customer");
+    await appointment.populate("customer", CUSTOMER_FIELDS);
 
-    res.json({ appointment, customer });
+    res.json({ appointment });
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }

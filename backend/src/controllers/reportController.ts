@@ -5,6 +5,7 @@ import Wig, { IWig } from "../models/Wig";
 import Service, { IService } from "../models/Service";
 import Supplier from "../models/Supplier";
 import EmployeeMonthly from "../models/EmployeeMonthly";
+import { round2 } from "../utils/salary";
 import HairdresserSale from "../models/HairdresserSale";
 import Hairdresser, { IHairdresser } from "../models/Hairdresser";
 
@@ -161,10 +162,10 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
         unitPrice: emp?.hourlyRate ?? 0,
         quantity: 0, totalPrice: 0, paid: 0, remaining: 0,
       };
-      existing.quantity += em.hoursWorked;
-      existing.totalPrice += em.salaryDue;
-      existing.paid += em.salaryPaid;
-      existing.remaining = existing.totalPrice - existing.paid;
+      existing.quantity = round2(existing.quantity + em.hoursWorked);
+      existing.totalPrice = round2(existing.totalPrice + em.salaryDue);
+      existing.paid = round2(existing.paid + em.salaryPaid);
+      existing.remaining = round2(existing.totalPrice - existing.paid);
       employeesMap.set(key, existing);
     }
 

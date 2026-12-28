@@ -15,6 +15,8 @@ import ServicesPage from "./pages/ServicesPage";
 import SummariesPage from "./pages/SummariesPage";
 import EmployeesPage from "./pages/EmployeesPage";
 import EmployeeDetailPage from "./pages/EmployeeDetailPage";
+import AttendancePage from "./pages/AttendancePage";
+import UsersPage from "./pages/UsersPage";
 import HairdressersPage from "./pages/HairdressersPage";
 import HairdresserDetailPage from "./pages/HairdresserDetailPage";
 
@@ -36,6 +38,7 @@ export default function App() {
             }
           >
             <Route path="/" element={<CalendarPage />} />
+            <Route path="/attendance" element={<AttendancePage />} />
             <Route path="/customers" element={managerOnly(<CustomersPage />)} />
             <Route path="/customers/:id" element={managerOnly(<CustomerDetailPage />)} />
             <Route path="/suppliers" element={managerOnly(<SuppliersPage />)} />
@@ -47,6 +50,7 @@ export default function App() {
             <Route path="/employees/:id" element={managerOnly(<EmployeeDetailPage />)} />
             <Route path="/hairdressers" element={managerOnly(<HairdressersPage />)} />
             <Route path="/hairdressers/:id" element={managerOnly(<HairdresserDetailPage />)} />
+            <Route path="/users" element={managerOnly(<UsersPage />)} />
             <Route path="/summaries" element={managerOnly(<SummariesPage />)} />
           </Route>
         </Routes>

@@ -3,7 +3,8 @@ import { useParams, Link } from "react-router-dom";
 import { employeesApi } from "../api/employees";
 import { Employee, EmployeeMonthly } from "../api/types";
 import Modal from "../components/Modal";
-import { GREGORIAN_MONTH_NAMES } from "../utils/date";
+import ClockCodeField from "../components/ClockCodeField";
+import { formatHoursAmount, GREGORIAN_MONTH_NAMES } from "../utils/date";
 
 const fmt = (n: number) => `₪${n.toLocaleString("he-IL")}`;
 
@@ -72,7 +73,10 @@ export default function EmployeeDetailPage() {
       </div>
 
       <div className="summary-section">
-        <p>טלפון: {employee.phone} | מייל: {employee.email} | שכר שעתי: {fmt(employee.hourlyRate)}</p>
+        <p>טלפון: {employee.phone} | מייל: {employee.email} </p>
+        <p>
+          שכר לשעה – סטודיו: {fmt(employee.hourlyRate)} | עבודות יד: {fmt(employee.handworkRate ?? 0)} | קוד לשעון: {employee.clockCode ?? "לא הוגדר"}
+        </p>
       </div>
 
       <div className="summary-cards" style={{ marginBottom: "1.5rem" }}>
@@ -104,7 +108,8 @@ export default function EmployeeDetailPage() {
         <thead>
           <tr>
             <th>חודש</th>
-            <th>שעות עבודה</th>
+            <th>שעות סטודיו</th>
+            <th>שעות עבודות יד</th>
             <th>שכר לתשלום</th>
             <th>שולם</th>
             <th></th>
@@ -114,7 +119,8 @@ export default function EmployeeDetailPage() {
           {monthly.map((r) => (
             <tr key={r._id}>
               <td>{formatMonth(r.date)}</td>
-              <td>{r.hoursWorked}</td>
+              <td>{formatHoursAmount(r.studioHours)}</td>
+              <td>{formatHoursAmount(r.handworkHours)}</td>
               <td>{fmt(r.salaryDue)}</td>
               <td className={r.salaryPaid >= r.salaryDue ? "balance-zero" : "balance-positive"}>
                 {fmt(r.salaryPaid)}
@@ -136,7 +142,7 @@ export default function EmployeeDetailPage() {
             </tr>
           ))}
           {monthly.length === 0 && (
-            <tr><td colSpan={5}>אין עדיין רשומות</td></tr>
+            <tr><td colSpan={6}>אין עדיין רשומות</td></tr>
           )}
         </tbody>
       </table>
@@ -175,6 +181,8 @@ function EditEmployeeModal({
   const [phone, setPhone] = useState(employee.phone);
   const [email, setEmail] = useState(employee.email);
   const [hourlyRate, setHourlyRate] = useState(String(employee.hourlyRate));
+  const [handworkRate, setHandworkRate] = useState(String(employee.handworkRate ?? 0));
+  const [clockCode, setClockCode] = useState(employee.clockCode ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -185,6 +193,7 @@ function EditEmployeeModal({
     try {
       await employeesApi.update(employee._id, {
         firstName, lastName, phone, email, hourlyRate: Number(hourlyRate),
+        handworkRate: Number(handworkRate), clockCode,
       });
       onSaved();
     } catch (err) {
@@ -204,9 +213,14 @@ function EditEmployeeModal({
         <label>טלפון<input value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
         <label>מייל<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         <label>
-          שכר שעתי (₪)
-          <input type="number" min="0" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} required />
+          שכר לשעה – סטודיו (₪)
+          <input type="number" min="0" step="0.01" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} required />
         </label>
+        <label>
+          שכר לשעה – עבודות יד (₪)
+          <input type="number" min="0" step="0.01" value={handworkRate} onChange={(e) => setHandworkRate(e.target.value)} required />
+        </label>
+        <ClockCodeField value={clockCode} onChange={setClockCode} />
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
       </form>
@@ -230,7 +244,8 @@ function MonthlyRecordModal({
     : new Date().toISOString().slice(0, 7);
 
   const [month, setMonth] = useState(initMonth);
-  const [hoursWorked, setHoursWorked] = useState(existing ? String(existing.hoursWorked) : "");
+  const [studioHours, setStudioHours] = useState(existing ? String(existing.studioHours) : "");
+  const [handworkHours, setHandworkHours] = useState(existing ? String(existing.handworkHours) : "0");
   const [salaryPaid, setSalaryPaid] = useState(existing ? String(existing.salaryPaid) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -245,14 +260,16 @@ function MonthlyRecordModal({
         await employeesApi.updateMonthly({
           employeeId,
           date,
-          hoursWorked: Number(hoursWorked),
+          studioHours: Number(studioHours),
+          handworkHours: Number(handworkHours),
           salaryPaid: Number(salaryPaid),
         });
       } else {
         await employeesApi.createMonthly({
           employee: employeeId,
           date,
-          hoursWorked: Number(hoursWorked),
+          studioHours: Number(studioHours),
+          handworkHours: Number(handworkHours),
           salaryPaid: Number(salaryPaid),
         });
       }
@@ -278,12 +295,24 @@ function MonthlyRecordModal({
           />
         </label>
         <label>
-          שעות עבודה
+          שעות סטודיו
           <input
             type="number"
             min="0"
-            value={hoursWorked}
-            onChange={(e) => setHoursWorked(e.target.value)}
+            step="0.01"
+            value={studioHours}
+            onChange={(e) => setStudioHours(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          שעות עבודות יד
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={handworkHours}
+            onChange={(e) => setHandworkHours(e.target.value)}
             required
           />
         </label>
@@ -292,6 +321,7 @@ function MonthlyRecordModal({
           <input
             type="number"
             min="0"
+            step="0.01"
             value={salaryPaid}
             onChange={(e) => setSalaryPaid(e.target.value)}
             required

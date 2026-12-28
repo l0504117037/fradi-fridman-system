@@ -13,8 +13,9 @@ import wigRoutes from "./routes/wigRoutes";
 import appointmentRoutes from "./routes/appointmentRoutes";
 import reportRoutes from "./routes/reportRoutes";
 import hairdresserRoutes from "./routes/hairdresserRoutes";
+import attendanceRoutes from "./routes/attendanceRoutes";
 import authRoutes from "./routes/authRoutes";
-import { authMiddleware, requireRole } from "./middleware/auth";
+import { authMiddleware, managerOrListOnly, requireRole } from "./middleware/auth";
 
 const app = express();
 
@@ -27,15 +28,20 @@ app.use("/api/auth", authRoutes);
 // Appointments — any authenticated user (manager or employee)
 app.use("/api/appointments", authMiddleware, appointmentRoutes);
 
-// All other routes — manager only
+// Attendance clock — punching for any authenticated user (with a personal code);
+// viewing and fixing is restricted to managers inside attendanceRoutes.
+app.use("/api/attendance", authMiddleware, attendanceRoutes);
+
+// All other routes — manager only (products/services/wigs: employees may read a
+// reduced list, for the calendar's item picker)
 app.use("/api", testRoutes);
-app.use("/api/products", authMiddleware, requireRole("manager"), productRoutes);
+app.use("/api/products", authMiddleware, managerOrListOnly, productRoutes);
 // Customers — read access for any authenticated role (needed for the calendar's
 // customer picker); write access is restricted per-route inside customerRoutes.
 app.use("/api/customers", authMiddleware, customerRoutes);
 app.use("/api/suppliers", authMiddleware, requireRole("manager"), supplierRoutes);
-app.use("/api/services", authMiddleware, requireRole("manager"), serviceRoutes);
-app.use("/api/wigs", authMiddleware, requireRole("manager"), wigRoutes);
+app.use("/api/services", authMiddleware, managerOrListOnly, serviceRoutes);
+app.use("/api/wigs", authMiddleware, managerOrListOnly, wigRoutes);
 app.use("/api/reports", authMiddleware, requireRole("manager"), reportRoutes);
 app.use("/api/hairdressers", authMiddleware, requireRole("manager"), hairdresserRoutes);
 app.use("/api/employees", authMiddleware, requireRole("manager"), employeeRoutes);

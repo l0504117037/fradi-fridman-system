@@ -19,11 +19,11 @@ import {
 const router = Router();
 const managerOnly = requireRole("manager");
 
-// קריאה — פתוחה לכל משתמש מחובר (נדרש לבורר הלקוחות בלוח השנה)
+// הרשימה פתוחה לכל משתמש מחובר (לבורר הלקוחות בלוח השנה); עובדת מקבלת רק שם וטלפון
 router.get("/", getCustomers);
-router.get("/:id", getCustomer);
-router.get("/:customerId/purchases", getPurchases);
-router.get("/:customerId/history", getCustomerHistory);
+router.get("/:id", managerOnly, getCustomer);
+router.get("/:customerId/purchases", managerOnly, getPurchases);
+router.get("/:customerId/history", managerOnly, getCustomerHistory);
 
 // כתיבה — מנהלת בלבד
 router.post("/", managerOnly, createCustomer);

@@ -1,16 +1,40 @@
 import { Request, Response } from "express";
 import Employee from "../models/Employee";
 import EmployeeMonthly from "../models/EmployeeMonthly";
+import { calcSalary, splitHours } from "../utils/salary";
+
+// בודק את השדות של שעון הנוכחות והשכר, ומחזיר הודעת שגיאה או null
+const validateBody = (body: any): string | null => {
+  const { clockCode, handworkRate } = body ?? {};
+  if (clockCode && !(typeof clockCode === "string" && /^\d{4}$/.test(clockCode))) {
+    return "הקוד לשעון צריך להיות בדיוק 4 ספרות";
+  }
+  if (handworkRate !== undefined && !(typeof handworkRate === "number" && handworkRate >= 0)) {
+    return "שכר לעבודות יד לא תקין";
+  }
+  return null;
+};
+
+const saveErrorMessage = (err: Error): string => {
+  const dup = err as Error & { code?: number; keyPattern?: Record<string, unknown> };
+  if (dup.code === 11000 && dup.keyPattern?.clockCode) return "הקוד כבר תפוס. יש לבחור קוד אחר";
+  if (dup.code === 11000 && dup.keyPattern?.email) return "המייל כבר קיים אצל עובדת אחרת";
+  return err.message;
+};
 
 // Create employee
 export const createEmployee = async (req: Request, res: Response) => {
   try {
-    const employee = new Employee(req.body);
+    const invalid = validateBody(req.body);
+    if (invalid) return res.status(400).json({ error: invalid });
+
+    const { clockCode, ...data } = req.body;
+    const employee = new Employee(clockCode ? { ...data, clockCode } : data);
     const saved = await employee.save();
     res.status(201).json(saved);
   } catch (err) {
     if (err instanceof Error) {
-      res.status(400).json({ error: err.message });
+      res.status(400).json({ error: saveErrorMessage(err) });
     }
   }
 };
@@ -71,10 +95,20 @@ export const getEmployeeById = async (req: Request, res: Response) => {
 // };
 export const updateEmployee = async (req: Request, res: Response) => {
   try {
+    const invalid = validateBody(req.body);
+    if (invalid) return res.status(400).json({ error: invalid });
+
+    // קוד ריק = הסרת הקוד של העובדת
+    const { clockCode, ...data } = req.body;
+    const update =
+      clockCode === undefined ? data
+      : clockCode ? { ...data, clockCode }
+      : { ...data, $unset: { clockCode: 1 } };
+
     // קודם מעדכנים את פרטי העובד
     const updated = await Employee.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      update,
       { new: true }
     );
 
@@ -83,17 +117,18 @@ export const updateEmployee = async (req: Request, res: Response) => {
     }
 
     // אם השכר השעתי השתנה, מעדכנים את כל הרשומות החודשיות של העובד
-    if (req.body.hourlyRate !== undefined) {
+    if (req.body.hourlyRate !== undefined || req.body.handworkRate !== undefined) {
       const records = await EmployeeMonthly.find({ employee: updated._id });
       for (const rec of records) {
-        rec.salaryDue = rec.hoursWorked * req.body.hourlyRate;
+        const { studioHours, handworkHours } = splitHours(rec);
+        rec.salaryDue = calcSalary(updated, studioHours, handworkHours);
         await rec.save();
       }
     }
 
     res.json(updated);
   } catch (err) {
-    if (err instanceof Error) res.status(400).json({ error: err.message });
+    if (err instanceof Error) res.status(400).json({ error: saveErrorMessage(err) });
   }
 };
 

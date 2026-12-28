@@ -10,6 +10,8 @@ import {
   TeamOutlined,
   IdcardOutlined,
   BarChartOutlined,
+  ClockCircleOutlined,
+  KeyOutlined,
 } from "@ant-design/icons";
 import { useAuth } from "../auth/AuthContext";
 
@@ -22,7 +24,9 @@ const links = [
   { to: "/services", label: "שירותים", end: false, icon: <StarOutlined />, managerOnly: true },
   { to: "/hairdressers", label: "פאניות", end: false, icon: <TeamOutlined />, managerOnly: true },
   { to: "/employees", label: "עובדות", end: false, icon: <IdcardOutlined />, managerOnly: true },
+  { to: "/attendance", label: "שעון נוכחות", end: false, icon: <ClockCircleOutlined />, managerOnly: false },
   { to: "/summaries", label: "סיכומים", end: false, icon: <BarChartOutlined />, managerOnly: true },
+  { to: "/users", label: "משתמשים", end: false, icon: <KeyOutlined />, managerOnly: true },
 ];
 
 export default function Sidebar() {

@@ -876,3 +876,70 @@ tr:hover td {
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* ── Attendance clock ── */
+.clock-panel {
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.clock-face {
+  width: 100%;
+  padding: 1.5rem;
+  border-radius: 14px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(120deg, var(--wine) 0%, var(--wine-light) 100%);
+  border-bottom: 3px solid var(--gold);
+}
+.clock-time {
+  direction: ltr;
+  font-size: 3.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.clock-date { color: var(--gold-light); margin-top: 0.4rem; }
+.clock-form { width: 240px; }
+.form .clock-code {
+  height: 54px;
+  font-size: 1.8rem;
+  text-align: center;
+  letter-spacing: 0.6rem;
+  direction: ltr;
+}
+.clock-form button { align-self: stretch; }
+.clock-name { margin: 0; color: var(--wine); font-family: "Frank Ruhl Libre", serif; }
+.clock-panel p { margin: 0; }
+.clock-state { color: #666; font-weight: 600; }
+.clock-state--in { color: #00806a; }
+.clock-actions { display: flex; gap: 1rem; width: 100%; }
+.clock-btn {
+  flex: 1;
+  height: 84px;
+  border: none;
+  border-radius: 12px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 1.4rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.clock-btn--in { background: #00806a; }
+.clock-btn--out { background: #c0392b; }
+.clock-btn:disabled { background: #e4dfda; color: #8a837d; cursor: not-allowed; }
+.tag-missing {
+  display: inline-block;
+  background: #d63031;
+  color: #fff;
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.inside-now { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; }
+.row-actions { display: flex; align-items: center; gap: 0.75rem; }
+.muted { color: #888; font-size: 0.85rem; }

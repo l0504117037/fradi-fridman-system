@@ -5,7 +5,9 @@ export interface IEmployee extends Document {
   lastName: string;
   phone: string;
   email: string;
-  hourlyRate: number;
+  hourlyRate: number; // שכר לשעה - סטודיו
+  handworkRate: number; // שכר לשעה - עבודות יד
+  clockCode?: string; // קוד אישי לשעון הנוכחות
 }
 
 const EmployeeSchema: Schema = new Schema(
@@ -15,8 +17,16 @@ const EmployeeSchema: Schema = new Schema(
     phone: { type: String, required: true },
     email: { type: String, required: true, unique: true },
     hourlyRate: { type: Number, required: true },
+    handworkRate: { type: Number, default: 0, min: 0 },
+    clockCode: { type: String, match: /^\d{4}$/ },
   },
   { timestamps: true }
+);
+
+// קוד ייחודי, רק לעובדות שיש להן קוד
+EmployeeSchema.index(
+  { clockCode: 1 },
+  { unique: true, partialFilterExpression: { clockCode: { $type: "string" } } }
 );
 
 const Employee = mongoose.model<IEmployee>("Employee", EmployeeSchema);

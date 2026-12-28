@@ -17,13 +17,15 @@ export const employeesApi = {
   createMonthly: (data: {
     employee: string;
     date: string;
-    hoursWorked: number;
+    studioHours: number;
+    handworkHours: number;
     salaryPaid: number;
   }) => api.post<EmployeeMonthly>("/employees-monthly", data),
   updateMonthly: (data: {
     employeeId: string;
     date: string;
-    hoursWorked: number;
+    studioHours: number;
+    handworkHours: number;
     salaryPaid: number;
   }) => api.put<EmployeeMonthly>("/employees-monthly/update-by-employee", data),
   deleteMonthly: (id: string) => api.delete(`/employees-monthly/${id}`),

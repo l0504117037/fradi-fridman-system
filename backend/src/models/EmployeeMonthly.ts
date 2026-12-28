@@ -4,7 +4,9 @@ import { IEmployee } from "./Employee";
 export interface IEmployeeMonthly extends Document {
   employee: IEmployee["_id"];
   date: Date;
-  hoursWorked: number;
+  hoursWorked: number; // סה"כ שעות
+  studioHours?: number; // חסר ברשומות ישנות - אז הכל סטודיו
+  handworkHours?: number;
   salaryDue: number;
   salaryPaid: number;
 }
@@ -18,6 +20,8 @@ const EmployeeMonthlySchema: Schema = new Schema(
     },
     date: { type: Date, required: true },
     hoursWorked: { type: Number, required: true },
+    studioHours: { type: Number, min: 0 },
+    handworkHours: { type: Number, min: 0 },
     salaryDue: { type: Number, required: true },
     salaryPaid: { type: Number, required: true },
   },

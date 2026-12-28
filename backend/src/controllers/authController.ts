@@ -129,6 +129,11 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    if (typeof password !== "string" || password.length < 6) {
+      res.status(400).json({ error: "הסיסמה צריכה להיות באורך 6 תווים לפחות" });
+      return;
+    }
+
     const exists = await User.findOne({ username });
     if (exists) {
       res.status(409).json({ error: "שם משתמש כבר קיים" });
@@ -154,6 +159,10 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
 export const updateUser = async (req: Request, res: Response): Promise<void> => {
   try {
     const { username, email, role, password } = req.body;
+    if (password && (typeof password !== "string" || password.length < 6)) {
+      res.status(400).json({ error: "הסיסמה צריכה להיות באורך 6 תווים לפחות" });
+      return;
+    }
     const update: Record<string, unknown> = {};
     if (username) update.username = username;
     if (email) update.email = email.toLowerCase();

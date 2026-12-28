@@ -1,20 +1,24 @@
 import { Request, Response } from "express";
 import EmployeeMonthly from "../models/EmployeeMonthly";
 import Employee from "../models/Employee";
+import { calcSalary, round2, splitHours } from "../utils/salary";
 
 
 export const createEmployeeMonthly = async (req: Request, res: Response) => {
   try {
-    const { employee, hoursWorked, salaryPaid = 0 } = req.body;
+    const { employee, salaryPaid = 0 } = req.body;
+    const { studioHours, handworkHours } = splitHours(req.body);
 
     const emp = await Employee.findById(employee);
     if (!emp) return res.status(404).json({ error: "Employee not found" });
 
-    const salaryDue = hoursWorked * emp.hourlyRate;
+    const salaryDue = calcSalary(emp, studioHours, handworkHours);
 
     const monthly = new EmployeeMonthly({
       employee,
-      hoursWorked,
+      studioHours,
+      handworkHours,
+      hoursWorked: round2(studioHours + handworkHours),
       salaryDue,
       salaryPaid,
       date: req.body.date || new Date(),
@@ -79,7 +83,7 @@ export const createEmployeeMonthly = async (req: Request, res: Response) => {
 
 export const updateEmployeeMonthly = async (req: Request, res: Response) => {
   try {
-    const { employeeId, date, hoursWorked, salaryPaid } = req.body;
+    const { employeeId, date, hoursWorked, studioHours, handworkHours, salaryPaid } = req.body;
 
     if (!employeeId || !date) {
       return res.status(400).json({ error: "employeeId and date are required" });
@@ -106,9 +110,15 @@ export const updateEmployeeMonthly = async (req: Request, res: Response) => {
     if (!record) return res.status(404).json({ error: "Monthly record not found" });
 
     // עדכון שעות אם נשלחו
-    if (hoursWorked !== undefined) {
-      record.hoursWorked = hoursWorked;
-      record.salaryDue = hoursWorked * emp.hourlyRate; // חישוב salaryDue אוטומטי
+    if (hoursWorked !== undefined || studioHours !== undefined || handworkHours !== undefined) {
+      const hours =
+        hoursWorked !== undefined && studioHours === undefined
+          ? splitHours({ hoursWorked, handworkHours })
+          : { ...splitHours(record), ...(studioHours !== undefined && { studioHours }), ...(handworkHours !== undefined && { handworkHours }) };
+      record.studioHours = hours.studioHours;
+      record.handworkHours = hours.handworkHours;
+      record.hoursWorked = round2(hours.studioHours + hours.handworkHours);
+      record.salaryDue = calcSalary(emp, hours.studioHours, hours.handworkHours); // חישוב salaryDue אוטומטי
     }
 
     // עדכון salaryPaid אם נשלח
@@ -164,6 +174,7 @@ export const getEmployeeMonthlyByEmployee = async (
         _id: m._id,
         date: m.date,
         hoursWorked: m.hoursWorked,
+        ...splitHours(m),
         salaryDue: m.salaryDue,
         salaryPaid: m.salaryPaid,
       })),

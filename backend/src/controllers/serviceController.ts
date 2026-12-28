@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { isManager } from "../middleware/auth";
 import Service from "../models/Service";
 
 const getErrorMessage = (err: unknown): string => {
@@ -27,7 +28,7 @@ export const getServices = async (req: Request, res: Response) => {
           { description: { $regex: search, $options: "i" } },
         ]}
       : {};
-    const services = await Service.find(filter);
+    const services = await Service.find(filter).select(isManager(req) ? "" : "name price");
     res.json(services);
   } catch (err) {
     res.status(500).json({ error: getErrorMessage(err) });

@@ -1,3 +1,4 @@
+import { isManager } from "../middleware/auth";
 import { Request, Response } from "express";
 import Customer from "../models/Customer";
 import Product from "../models/Product";
@@ -34,7 +35,7 @@ export const getCustomers = async (req: Request, res: Response) => {
           { mail:      { $regex: search, $options: "i" } },
         ]}
       : {};
-    const customers = await Customer.find(filter);
+    const customers = await Customer.find(filter).select(isManager(req) ? "" : "firstname lastname phone");
     res.json(customers);
   } catch (err: unknown) {
     res.status(400).json({ error: getErrorMessage(err) });

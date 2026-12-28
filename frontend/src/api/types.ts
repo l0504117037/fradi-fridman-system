@@ -178,7 +178,9 @@ export interface Employee {
   lastName: string;
   phone: string;
   email: string;
-  hourlyRate: number;
+  hourlyRate: number; // שכר לשעה - סטודיו
+  handworkRate?: number; // שכר לשעה - עבודות יד
+  clockCode?: string;
 }
 
 export interface EmployeeMonthly {
@@ -186,8 +188,62 @@ export interface EmployeeMonthly {
   employee: string;
   date: string;
   hoursWorked: number;
+  studioHours: number;
+  handworkHours: number;
   salaryDue: number;
   salaryPaid: number;
+}
+
+// שעון נוכחות
+export type WorkType = "studio" | "handwork";
+
+export interface AttendanceEntry {
+  _id: string;
+  employee: string;
+  date: string; // YYYY-MM-DD
+  source: "clock" | "manual";
+  workType: WorkType;
+  clockIn: string | null;
+  clockOut: string | null;
+  hours: number;
+  isOpen: boolean;
+  note: string;
+}
+
+export interface AttendanceInput {
+  employee: string;
+  date: string;
+  workType: WorkType;
+  note: string;
+  hours?: number;
+  clockIn?: string; // HH:MM
+  clockOut?: string;
+}
+
+export interface ClockStatus {
+  name: string;
+  today: string;
+  openSince: string | null;
+  totalHours: number;
+  entries: AttendanceEntry[];
+}
+
+export interface AttendanceSummary {
+  employee: string;
+  name: string;
+  studioHours: number;
+  handworkHours: number;
+  salary: number;
+  openCount: number;
+  missingHandworkRate: boolean;
+  recorded: { studioHours: number; handworkHours: number; salaryDue: number; salaryPaid: number } | null;
+}
+
+export interface AttendanceMonth {
+  today: string;
+  entries: AttendanceEntry[];
+  summaries: AttendanceSummary[];
+  insideNow: { employee: string; since: string }[];
 }
 
 // בקשה ליצירת תור + פעולה (רכישה/שירות) חדשה ללקוחה

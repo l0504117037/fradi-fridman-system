@@ -14,12 +14,14 @@ import {
   getRegularHours,
   getWeekStart,
 } from "../utils/date";
+import { useAuth } from "../auth/AuthContext";
 import AppointmentActionModal from "../components/AppointmentActionModal";
 
 const NOTE_TRUNCATE_LENGTH = 18;
 
 export default function CalendarPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const weekStart = useMemo(() => {
@@ -113,16 +115,18 @@ export default function CalendarPage() {
         >
           ×
         </button>
-        <button
-          className="chip-history"
-          title="להיסטוריית הלקוחה"
-          onClick={(e) => {
-            e.stopPropagation();
-            goToCustomerHistory(a);
-          }}
-        >
-          היסטוריה
-        </button>
+        {user?.role === "manager" && (
+          <button
+            className="chip-history"
+            title="להיסטוריית הלקוחה"
+            onClick={(e) => {
+              e.stopPropagation();
+              goToCustomerHistory(a);
+            }}
+          >
+            היסטוריה
+          </button>
+        )}
         <div className="chip-time">{a.time}</div>
         <div className="chip-customer">
           {a.customer.firstname} {a.customer.lastname}

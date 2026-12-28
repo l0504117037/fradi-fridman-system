@@ -4,6 +4,7 @@ import { employeesApi } from "../api/employees";
 import { reportsApi } from "../api/reports";
 import { Employee, MonthlySummaryReport } from "../api/types";
 import Modal from "../components/Modal";
+import ClockCodeField from "../components/ClockCodeField";
 import MonthlySummaryModal from "../components/MonthlySummaryModal";
 
 export default function EmployeesPage() {
@@ -56,7 +57,8 @@ export default function EmployeesPage() {
             <th>שם מלא</th>
             <th>טלפון</th>
             <th>מייל</th>
-            <th>שכר שעתי</th>
+            <th>שכר לשעה – סטודיו</th>
+            <th>שכר לשעה – עבודות יד</th>
             <th></th>
           </tr>
         </thead>
@@ -67,6 +69,7 @@ export default function EmployeesPage() {
               <td>{e.phone}</td>
               <td>{e.email}</td>
               <td>₪{e.hourlyRate}</td>
+              <td>₪{e.handworkRate ?? 0}</td>
               <td>
                 <Link to={`/employees/${e._id}`} className="link-btn">
                   כרטיס עובדת
@@ -76,7 +79,7 @@ export default function EmployeesPage() {
           ))}
           {employees.length === 0 && !loading && (
             <tr>
-              <td colSpan={5}>אין עדיין עובדות</td>
+              <td colSpan={6}>אין עדיין עובדות</td>
             </tr>
           )}
         </tbody>
@@ -94,7 +97,7 @@ export default function EmployeesPage() {
           title="סיכום חודשי - עובדות"
           entries={monthlySummary.employees}
           onClose={() => setMonthlySummary(null)}
-          labels={{ itemName: "שם עובדת", unitPrice: "מחיר לשעה", quantity: "שעות", totalPrice: "משכורת חודשית", paid: "שולם", remaining: "יתרה",
+          labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", totalPrice: "משכורת חודשית", paid: "שולם", remaining: "יתרה",
             cards: { quantity: null, paid: "שולם", remaining: "צריך לשלם", total: "משכורות" } }}
         />
       )}
@@ -114,6 +117,8 @@ function EmployeeFormModal({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
+  const [handworkRate, setHandworkRate] = useState("");
+  const [clockCode, setClockCode] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -128,6 +133,8 @@ function EmployeeFormModal({
         phone,
         email,
         hourlyRate: Number(hourlyRate),
+        handworkRate: Number(handworkRate),
+        clockCode,
       });
       onSaved();
     } catch (err) {
@@ -159,15 +166,28 @@ function EmployeeFormModal({
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label>
-          שכר שעתי (₪)
+          שכר לשעה – סטודיו (₪)
           <input
             type="number"
             min="0"
+            step="0.01"
             value={hourlyRate}
             onChange={(e) => setHourlyRate(e.target.value)}
             required
           />
         </label>
+        <label>
+          שכר לשעה – עבודות יד (₪)
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={handworkRate}
+            onChange={(e) => setHandworkRate(e.target.value)}
+            required
+          />
+        </label>
+        <ClockCodeField value={clockCode} onChange={setClockCode} />
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>
           {saving ? "שומר..." : "שמירה"}

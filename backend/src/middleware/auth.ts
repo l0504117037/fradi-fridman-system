@@ -41,3 +41,12 @@ export function requireRole(role: "manager" | "employee") {
     next();
   };
 }
+
+export const isManager = (req: Request): boolean => req.user?.role === "manager";
+
+// מנהלת - הכל. עובדת - רק קריאת הרשימה (נדרש לבחירת פריט בלוח השנה),
+// והשדות שהיא מקבלת מצומצמים בתוך ה-controller
+export function managerOrListOnly(req: Request, res: Response, next: NextFunction): void {
+  if (isManager(req) || (req.method === "GET" && req.path === "/")) return next();
+  res.status(403).json({ error: "אין הרשאה לפעולה זו" });
+}
