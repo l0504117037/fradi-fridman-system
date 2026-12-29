@@ -1,4 +1,5 @@
 import { isManager } from "../middleware/auth";
+import { hasPayments } from "../utils/payments";
 import { Request, Response } from "express";
 import Customer from "../models/Customer";
 import Product from "../models/Product";
@@ -67,8 +68,12 @@ export const updateCustomer = async (req: Request, res: Response) => {
 // Delete
 export const deleteCustomer = async (req: Request, res: Response) => {
   try {
-    const deleted = await Customer.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ error: "Customer not found" });
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) return res.status(404).json({ error: "Customer not found" });
+    if (customer.purchases.some(hasPayments) || customer.services.some(hasPayments)) {
+      return res.status(409).json({ error: "אי אפשר למחוק לקוחה שכבר שילמה" });
+    }
+    await customer.deleteOne();
     res.json({ message: "Customer deleted" });
   } catch (err: unknown) {
     res.status(400).json({ error: getErrorMessage(err) });
@@ -177,6 +182,9 @@ export const deletePurchase = async (req: Request, res: Response) => {
 
     const purchase = customer.purchases.id(purchaseId);
     if (!purchase) return res.status(404).json({ error: "Purchase not found" });
+    if (hasPayments(purchase)) {
+      return res.status(409).json({ error: "אי אפשר למחוק קנייה שכבר שולם עליה" });
+    }
 
     if (purchase.itemType === "Product") {
       await Product.findByIdAndUpdate(purchase.item, { $inc: { quantity: 1 } });
@@ -276,6 +284,10 @@ export const deleteServiceRecord = async (req: Request, res: Response) => {
 
     const record = customer.services.id(serviceRecordId);
     if (!record) return res.status(404).json({ error: "Service record not found" });
+
+    if (hasPayments(record)) {
+      return res.status(409).json({ error: "אי אפשר למחוק שירות שכבר שולם עליו" });
+    }
 
     record.deleteOne();
     await customer.save();

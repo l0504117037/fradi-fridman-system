@@ -6,6 +6,7 @@ import Product from "../models/Product";
 import Wig from "../models/Wig";
 import Service from "../models/Service";
 import { addMonths } from "../utils/date";
+import { hasPayments } from "../utils/payments";
 
 // ללוח השנה מספיקים פרטי הקשר של הלקוחה, בלי רכישות ותשלומים
 const CUSTOMER_FIELDS = "firstname lastname phone";
@@ -101,6 +102,13 @@ const applyAction = async (customer: ICustomer, actionDate: Date, input: ActionI
     refItemType: "Service",
     refItemId: service._id as Types.ObjectId,
   };
+};
+
+// הקנייה/השירות של התור, רק אם כבר שולם עליהם
+const findPaidAction = (customer: ICustomer, appointment: IAppointment) => {
+  const { actionKind, actionId } = appointment;
+  const record = actionKind === "purchase" ? customer.purchases.id(actionId) : customer.services.id(actionId);
+  return record && hasPayments(record) ? record : null;
 };
 
 // מסיר רכישה/שירות קיים מהלקוחה, ומחזיר מלאי אם רלוונטי
@@ -249,11 +257,27 @@ export const updateAppointment = async (req: Request, res: Response) => {
     const { date, time, note, status, actionKind, ...actionInput } = req.body;
     const actionDate = date ? new Date(date) : appointment.date;
 
-    if (actionKind) {
-      if (actionKind !== "purchase" && actionKind !== "service") {
-        return res.status(400).json({ error: "actionKind must be 'purchase' or 'service'" });
-      }
+    if (actionKind && actionKind !== "purchase" && actionKind !== "service") {
+      return res.status(400).json({ error: "actionKind must be 'purchase' or 'service'" });
+    }
 
+    const paid = actionKind ? findPaidAction(customer, appointment) : null;
+    if (paid) {
+      // כבר שולם: אפשר לעדכן מחיר ותאריך, אבל לא להחליף את הפריט (זה היה מוחק את הקנייה והתשלומים)
+      await backfillRefItem(appointment);
+      const newItemId = actionKind === "purchase" ? actionInput.itemId : actionInput.serviceId;
+      const newItemType = actionKind === "purchase" ? actionInput.itemType : "Service";
+      if (newItemType !== appointment.refItemType || String(newItemId) !== String(appointment.refItemId)) {
+        return res.status(409).json({ error: "כבר שולם על הפעולה הזו, ולכן אי אפשר להחליף אותה" });
+      }
+      const newPrice = actionKind === "purchase" ? actionInput.totalPrice : actionInput.price;
+      if (newPrice !== undefined) {
+        if (actionKind === "purchase") paid.set("totalPrice", newPrice);
+        else paid.set("price", newPrice);
+        appointment.actionPrice = newPrice;
+      }
+      paid.date = actionDate;
+    } else if (actionKind) {
       await removeAction(customer, appointment.actionKind, appointment.actionId);
 
       const result = await applyAction(customer, actionDate, {
@@ -294,14 +318,16 @@ export const updateAppointment = async (req: Request, res: Response) => {
   }
 };
 
-// Delete - מוחק את התור, ואת הפעולה (רכישה/שירות) המקושרת אצל הלקוחה, ומחזיר מלאי אם רלוונטי
+// Delete - מוחק את התור, ואת הפעולה (רכישה/שירות) המקושרת אצל הלקוחה, ומחזיר מלאי אם רלוונטי.
+// אם כבר שולם על הפעולה - רק התור נמחק מהלוח, והפעולה והתשלומים נשארים בכרטיס הלקוחה
 export const deleteAppointment = async (req: Request, res: Response) => {
   try {
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) return res.status(404).json({ error: "Appointment not found" });
 
     const customer = await Customer.findById(appointment.customer);
-    if (customer) {
+    const paid = customer && findPaidAction(customer, appointment);
+    if (customer && !paid) {
       await removeAction(customer, appointment.actionKind, appointment.actionId);
       await customer.save();
     }

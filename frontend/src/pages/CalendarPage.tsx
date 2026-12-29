@@ -88,7 +88,7 @@ export default function CalendarPage() {
   };
 
   const handleDeleteAppointment = async (a: Appointment) => {
-    if (!window.confirm("למחוק את הפעולה הזו? הפעולה תימחק גם מכרטיס הלקוחה והמלאי יוחזר אם רלוונטי.")) {
+    if (!window.confirm("למחוק את התור הזה? אם הלקוחה כבר שילמה, רק התור יימחק מהלוח, והקנייה והתשלומים יישארו בכרטיס שלה. אם עוד לא שילמה, הפעולה תימחק גם מהכרטיס והמלאי יוחזר.")) {
       return;
     }
     try {
