@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { appointmentsApi } from "../api/appointments";
 import { customersApi } from "../api/customers";
@@ -60,6 +60,16 @@ export default function CalendarPage() {
   useEffect(() => {
     customersApi.list().then(setCustomers).catch(() => {});
   }, []);
+
+  // בטלפון הלוח רחב מהמסך - גוללים אותו כך שהיום הנוכחי צמוד לעמודת השעות
+  const calendarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrapper = calendarRef.current;
+    const today = wrapper?.querySelector(".today-col");
+    const hours = wrapper?.querySelector(".hour-col");
+    if (!wrapper || !today || !hours) return;
+    wrapper.scrollLeft += today.getBoundingClientRect().right - hours.getBoundingClientRect().left;
+  }, [weekStart]);
 
   const loadWeek = async () => {
     setLoading(true);
@@ -156,7 +166,7 @@ export default function CalendarPage() {
         <h2>
           {formatDateDisplay(weekStart)} - {formatDateDisplay(addDays(weekStart, 5))}
         </h2>
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div className="calendar-tools">
           <div className="search-box">
             <input
               className="search-input"
@@ -189,13 +199,13 @@ export default function CalendarPage() {
       {error && <p className="error">{error}</p>}
       {loading && <p>טוען...</p>}
 
-      <div className="calendar-table-wrapper">
+      <div className="calendar-table-wrapper" ref={calendarRef}>
         <table className="calendar-table">
           <thead>
             <tr>
               <th className="hour-col"></th>
               {days.map((day, i) => (
-                <th key={i}>
+                <th key={i} className={formatDateISO(day) === formatDateISO(new Date()) ? "today-col" : undefined}>
                   <div>{DAY_NAMES[i]}</div>
                   <div>{formatDateDisplay(day)}</div>
                   <div className="hebrew-date">{formatHebrewDate(day)}</div>

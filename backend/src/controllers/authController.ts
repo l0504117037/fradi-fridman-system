@@ -31,9 +31,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     const token = jwt.sign(
-      { id: user._id, username: user.username, role: user.role },
+      { id: user._id, username: user.username, role: user.role, v: user.tokenVersion ?? 0 },
       process.env.JWT_SECRET as string,
-      { expiresIn: "8h" }
+      { expiresIn: "30d" }
     );
 
     res.json({ token, username: user.username, role: user.role });
@@ -102,6 +102,7 @@ export const resetPassword = async (req: Request, res: Response): Promise<void> 
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     user.resetCode = null;
     user.resetCodeExpiry = null;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // מנתק מכשירים מחוברים
     await user.save();
 
     res.json({ message: "הסיסמא עודכנה בהצלחה" });
@@ -167,7 +168,10 @@ export const updateUser = async (req: Request, res: Response): Promise<void> => 
     if (username) update.username = username;
     if (email) update.email = email.toLowerCase();
     if (role) update.role = role;
-    if (password) update.passwordHash = await bcrypt.hash(password, 10);
+    if (password) {
+      update.passwordHash = await bcrypt.hash(password, 10);
+      update.$inc = { tokenVersion: 1 }; // מנתק מכשירים מחוברים
+    }
 
     const user = await User.findByIdAndUpdate(req.params.id, update, { new: true, select: "-passwordHash -resetCode -resetCodeExpiry" });
     if (!user) {

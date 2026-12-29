@@ -29,7 +29,8 @@ const links = [
   { to: "/users", label: "משתמשים", end: false, icon: <KeyOutlined />, managerOnly: true },
 ];
 
-export default function Sidebar() {
+// בטלפון התפריט מוצג בתוך מגירה, ו-onNavigate סוגר אותה אחרי בחירה
+export default function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -46,7 +47,10 @@ export default function Sidebar() {
         theme="dark"
         mode="inline"
         selectedKeys={[selectedKey]}
-        onClick={({ key }) => navigate(key)}
+        onClick={({ key }) => {
+          navigate(key);
+          onNavigate?.();
+        }}
         items={visibleLinks.map((link) => ({ key: link.to, label: link.label, icon: link.icon }))}
         style={{ background: "transparent", border: "none" }}
       />

@@ -119,6 +119,7 @@ function UserModal({
             value={repeat} onChange={(e) => setRepeat(e.target.value)} required
           />
         </label>
+        {user && <p className="muted">אחרי השינוי המשתמש ינותק מכל המכשירים ויצטרך להתחבר מחדש.</p>}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
       </form>
