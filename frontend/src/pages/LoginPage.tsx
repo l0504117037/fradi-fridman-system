@@ -9,6 +9,7 @@ export default function LoginPage() {
   const location = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -42,6 +43,10 @@ export default function LoginPage() {
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="username"
             autoFocus
             required
           />
@@ -49,11 +54,18 @@ export default function LoginPage() {
         <label>
           סיסמא
           <input
-            type="password"
+            type={showPassword ? "text" : "password"}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
+        </label>
+        <label className="show-password">
+          <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+          הצגת הסיסמה
         </label>
         <button type="submit" disabled={loading}>
           {loading ? "מתחברת..." : "כניסה"}

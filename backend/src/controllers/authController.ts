@@ -9,6 +9,17 @@ function getErrorMessage(err: unknown): string {
   return String(err);
 }
 
+// מקלדת של טלפון משנה "admin" ל-"Admin" או מוסיפה רווח, לכן מתעלמים מאותיות גדולות/קטנות
+// ומרווחים בקצוות. קודם מחפשים התאמה מדויקת
+const findByUsername = async (value: unknown) => {
+  if (typeof value !== "string") return null;
+  const username = value.trim();
+  return (
+    (await User.findOne({ username })) ??
+    (await User.findOne({ username }).collation({ locale: "en", strength: 2 }))
+  );
+};
+
 // POST /api/auth/login
 export const login = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -18,7 +29,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const user = await User.findOne({ username });
+    const user = await findByUsername(username);
     if (!user) {
       res.status(401).json({ error: "שם משתמש או סיסמא שגויים" });
       return;
@@ -135,7 +146,7 @@ export const createUser = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const exists = await User.findOne({ username });
+    const exists = await findByUsername(username);
     if (exists) {
       res.status(409).json({ error: "שם משתמש כבר קיים" });
       return;
