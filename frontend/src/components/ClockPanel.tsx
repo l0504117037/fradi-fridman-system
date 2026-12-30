@@ -1,17 +1,19 @@
 import { FormEvent, useEffect, useState } from "react";
-import { LoginOutlined, LogoutOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, LoginOutlined, LogoutOutlined } from "@ant-design/icons";
 import { attendanceApi } from "../api/attendance";
 import { ClockStatus } from "../api/types";
 import { formatDateKey, formatHoursAmount, formatIsraelTime } from "../utils/date";
 
 // אחרי כמה זמן המסך מתנקה, כדי שהבאה בתור לא תראה נתונים של קודמתה
 const CLEAR_AFTER_MS = 20_000;
+// כמה זמן מוצג האישור אחרי החתמה. בזמן הזה כבר אפשר להקיש את הקוד הבא
+const CONFIRM_MS = 6_000;
 
 export default function ClockPanel() {
   const [now, setNow] = useState(new Date());
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<ClockStatus | null>(null);
-  const [message, setMessage] = useState("");
+  const [confirmation, setConfirmation] = useState<{ name: string; text: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +25,6 @@ export default function ClockPanel() {
   const clear = () => {
     setStatus(null);
     setCode("");
-    setMessage("");
     setError("");
   };
 
@@ -33,13 +34,25 @@ export default function ClockPanel() {
     return () => clearTimeout(timer);
   }, [status]);
 
-  const run = async (action: (code: string) => Promise<ClockStatus>, done = "") => {
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = setTimeout(() => setConfirmation(null), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [confirmation]);
+
+  // done = טקסט האישור אחרי החתמה. אחרי החתמה יוצאים מיד מהעובדת וחוזרים להקשת קוד
+  const run = async (action: (code: string) => Promise<ClockStatus>, done?: string) => {
     setBusy(true);
     setError("");
-    setMessage("");
+    setConfirmation(null);
     try {
-      setStatus(await action(code));
-      setMessage(done);
+      const result = await action(code);
+      if (done) {
+        clear();
+        setConfirmation({ name: result.name, text: `${done} בשעה ${formatIsraelTime(new Date())}` });
+      } else {
+        setStatus(result);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       if (!status) setCode("");
@@ -65,6 +78,16 @@ export default function ClockPanel() {
           })}
         </div>
       </div>
+
+      {confirmation && (
+        <div className="clock-confirm" role="status">
+          <CheckCircleOutlined />
+          <div>
+            <strong>{confirmation.name}</strong>
+            <div>{confirmation.text}</div>
+          </div>
+        </div>
+      )}
 
       {!status && (
         <form className="form clock-form" onSubmit={submitCode}>
@@ -96,7 +119,6 @@ export default function ClockPanel() {
           <p className={`clock-state ${inside ? "clock-state--in" : ""}`}>
             {inside ? `בפנים מאז ${formatIsraelTime(status.openSince!)}` : "לא בעבודה כרגע"}
           </p>
-          {message && <p className="amount-paid" role="status">{message}</p>}
 
           <div className="clock-actions">
             <button

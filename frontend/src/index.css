@@ -903,6 +903,18 @@ tr:hover td {
   font-variant-numeric: tabular-nums;
 }
 .clock-date { color: var(--gold-light); margin-top: 0.4rem; }
+.clock-confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  background: #e3f6ef;
+  color: #00664f;
+  font-size: 1.15rem;
+}
+.clock-confirm .anticon { font-size: 2rem; }
 .clock-form { width: 240px; }
 .form .clock-code {
   height: 54px;
