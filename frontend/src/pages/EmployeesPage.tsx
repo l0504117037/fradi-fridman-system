@@ -99,7 +99,7 @@ export default function EmployeesPage() {
           onClose={() => setMonthlySummary(null)}
           kind="expense"
           labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", unsettled: "נשאר לשלם",
-            total: "משכורת החודש", received: "שולם החודש", previous: "מתוכו על חודשים קודמים" }}
+            total: "משכורת החודש", current: "שולם על החודש", previous: "שולם על חודשים קודמים" }}
         />
       )}
     </div>

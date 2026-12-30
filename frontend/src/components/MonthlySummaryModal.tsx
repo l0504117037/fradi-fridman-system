@@ -11,7 +11,7 @@ interface SummaryLabels {
   unitPrice?: string | null;
   quantity?: string | null;
   total?: string;
-  received?: string;
+  current?: string;
   previous?: string;
   unsettled?: string | null;
 }
@@ -41,16 +41,18 @@ export default function MonthlySummaryModal({ title, entries, onClose, kind = "i
     unitPrice: "מחיר ליחידה" as string | null,
     quantity: "כמות" as string | null,
     total: "נכנס החודש",
-    received: "כמה נכנס פיזית",
-    previous: "מתוכו מחודשים קודמים",
+    current: "פיזית מהחודש",
+    previous: "מחודשים קודמים",
     unsettled: "לא הוסדר" as string | null,
     ...labels,
   };
   const [month, setMonth] = useState(getCurrentMonthKey());
   const monthEntries = entries.filter((e) => e.month === month);
 
-  const sum = (field: "quantity" | "totalPrice" | "received" | "previous" | "upcoming" | "unsettled") =>
+  const sum = (field: "quantity" | "totalPrice" | "received" | "previous" | "advance" | "upcoming" | "unsettled") =>
     round2(monthEntries.reduce((s, e) => s + e[field], 0));
+  // מה שעבר בחודש, חוץ ממה ששייך לחודשים קודמים
+  const current = round2(sum("received") - sum("previous"));
   const methods = monthEntries.reduce((list, e) => addToMethods(list, e.methods), addToMethods([], []));
   const moneyClass = isIncome ? "amount-paid" : "amount-remaining";
 
@@ -72,8 +74,9 @@ export default function MonthlySummaryModal({ title, entries, onClose, kind = "i
           <div className="value">{money(sum("totalPrice"))}</div>
         </div>
         <div className={`summary-card summary-card--${kind}`}>
-          <div className="label">{col.received}</div>
-          <div className="value">{money(sum("received"))}</div>
+          <div className="label">{col.current}</div>
+          <div className="value">{money(current)}</div>
+          {sum("advance") > 0 && <div className="card-note">כולל מקדמות {money(sum("advance"))}</div>}
         </div>
         <div className="summary-card summary-card--previous">
           <div className="label">{col.previous}</div>
@@ -92,7 +95,7 @@ export default function MonthlySummaryModal({ title, entries, onClose, kind = "i
             {col.unitPrice !== null && <th>{col.unitPrice}</th>}
             {col.quantity !== null && <th>{col.quantity}</th>}
             <th>{col.total}</th>
-            <th>{col.received}</th>
+            <th>{col.current}</th>
             <th>{col.previous}</th>
             <th>תשלומים עתידיים</th>
             {col.unsettled !== null && <th>{col.unsettled}</th>}
@@ -105,8 +108,8 @@ export default function MonthlySummaryModal({ title, entries, onClose, kind = "i
               {col.unitPrice !== null && <td>{money(e.unitPrice)}</td>}
               {col.quantity !== null && <td>{e.quantity}</td>}
               <td>{money(e.totalPrice)}</td>
-              <td className={moneyClass}>{money(e.received)}</td>
-              <td>{money(e.previous)}</td>
+              <td className={moneyClass}>{money(round2(e.received - e.previous))}</td>
+              <td className={moneyClass}>{money(e.previous)}</td>
               <td className="amount-upcoming">{money(e.upcoming)}</td>
               {col.unsettled !== null && (
                 <td>
@@ -125,7 +128,7 @@ export default function MonthlySummaryModal({ title, entries, onClose, kind = "i
               {col.unitPrice !== null && <td></td>}
               {col.quantity !== null && <td>{sum("quantity")}</td>}
               <td>{money(sum("totalPrice"))}</td>
-              <td>{money(sum("received"))}</td>
+              <td>{money(current)}</td>
               <td>{money(sum("previous"))}</td>
               <td>{money(sum("upcoming"))}</td>
               {col.unsettled !== null && <td>{money(sum("unsettled"))}</td>}

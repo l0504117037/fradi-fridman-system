@@ -96,7 +96,7 @@ export default function SuppliersPage() {
           onClose={() => setMonthlySummary(null)}
           kind="expense"
           labels={{ itemName: "שם ספק", unitPrice: null, quantity: null, unsettled: null,
-            total: "רכישות החודש", received: "שולם החודש", previous: "מתוכו על חודשים קודמים" }}
+            total: "רכישות החודש", current: "שולם על החודש", previous: "שולם על חודשים קודמים" }}
         />
       )}
     </div>

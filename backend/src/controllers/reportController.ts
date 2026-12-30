@@ -47,6 +47,7 @@ interface MonthlySummaryEntry {
   totalPrice: number; // המכירות (או הקניות) של החודש, במחיר מלא
   received: number; // מה שעבר בפועל בחודש הזה, גם על מכירות של חודשים אחרים
   previous: number; // מתוך received: על מכירות של חודשים קודמים
+  advance: number; // מתוך received: מקדמות על מכירות של חודשים הבאים
   upcoming: number; // תשלומים שתאריכם בחודש הזה, אבל עוד לא הגיע
   unsettled: number; // מהמכירות של החודש: מה שאין עליו תשלום בכלל
   methods: MethodAmount[]; // לפי תאריך התשלום. received מסתכם ל-received של השורה
@@ -62,7 +63,7 @@ const getEntry = (map: Map<string, MonthlySummaryEntry>, month: string, itemName
   if (!entry) {
     entry = {
       month, itemName, unitPrice, quantity: 0, totalPrice: 0,
-      received: 0, previous: 0, upcoming: 0, unsettled: 0, methods: [],
+      received: 0, previous: 0, advance: 0, upcoming: 0, unsettled: 0, methods: [],
     };
     map.set(key, entry);
   }
@@ -89,6 +90,7 @@ const addPayments = (
     }
     entry.received = round2(entry.received + p.amount);
     if (saleMonth && saleMonth < month) entry.previous = round2(entry.previous + p.amount);
+    if (saleMonth && saleMonth > month) entry.advance = round2(entry.advance + p.amount);
   }
 };
 

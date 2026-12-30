@@ -238,6 +238,7 @@ export interface MonthlySummaryEntry {
   totalPrice: number;
   received: number;
   previous: number; // מתוך received: על חודשים קודמים
+  advance: number; // מתוך received: מקדמות על חודשים הבאים
   upcoming: number;
   unsettled: number; // רק על המכירות של החודש עצמו
   methods: MethodAmount[];
