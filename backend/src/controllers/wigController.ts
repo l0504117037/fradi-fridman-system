@@ -1,40 +1,21 @@
 import { Request, Response } from "express";
 import { isManager } from "../middleware/auth";
-import Customer from "../models/Customer";
-import { IHairdresser } from "../models/Hairdresser";
-import HairdresserLoan from "../models/HairdresserLoan";
-import HairdresserSale from "../models/HairdresserSale";
-import Wig, { IWig } from "../models/Wig";
-import { assertCodeFree, prepareWigs, temporaryCodes } from "../utils/wigs";
+import Wig from "../models/Wig";
 
 const getErrorMessage = (err: unknown): string => {
   if (err instanceof Error) return err.message;
   return String(err);
 };
 
-// Create - רשומה נפרדת לכל פאה. body: פרטי הפאה + count (כמה פאות כאלה)
+// Create
 export const createWig = async (req: Request, res: Response) => {
   try {
-    const { count, ...spec } = req.body;
-    const wigs = await prepareWigs(spec, count ?? 1, await temporaryCodes(), new Set());
-    res.status(201).json(await Wig.insertMany(wigs));
+    const wig = new Wig(req.body);
+    const saved = await wig.save();
+    res.status(201).json(saved);
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
-};
-
-// איפה נמצאת הפאה: אצלי / אצל פאנית / נמכרה / הוחזרה לספק
-const withLocation = async (wigs: IWig[]) => {
-  const loans = await HairdresserLoan.find({ status: "out" }).populate<{ hairdresser: IHairdresser | null }>("hairdresser");
-  const holders = new Map(loans.map((l) => [
-    String(l.wig),
-    l.hairdresser ? { _id: l.hairdresser._id, name: `${l.hairdresser.firstName} ${l.hairdresser.lastName}` } : { _id: "", name: "" },
-  ]));
-  return wigs.map((wig) => {
-    const holder = holders.get(String(wig._id));
-    const location = holder ? "hairdresser" : wig.quantity > 0 ? "studio" : wig.returnedToSupplier ? "supplier" : "sold";
-    return { ...wig.toObject(), location, holder };
-  });
 };
 
 // Read all
@@ -49,10 +30,10 @@ export const getWigs = async (req: Request, res: Response) => {
           { size:  { $regex: search, $options: "i" } },
         ]}
       : {};
-    if (!isManager(req)) {
-      return res.json(await Wig.find(filter).select("code name color size category price quantity"));
-    }
-    res.json(await withLocation(await Wig.find(filter).populate("supplier", "name")));
+    const wigs = isManager(req)
+      ? await Wig.find(filter).populate("supplier")
+      : await Wig.find(filter).select("name category price quantity");
+    res.json(wigs);
   } catch (err) {
     res.status(500).json({ error: getErrorMessage(err) });
   }
@@ -61,7 +42,7 @@ export const getWigs = async (req: Request, res: Response) => {
 // Read one
 export const getWig = async (req: Request, res: Response) => {
   try {
-    const wig = await Wig.findById(req.params.id).populate("supplier", "name");
+    const wig = await Wig.findById(req.params.id).populate("supplier");
     if (!wig) return res.status(404).json({ error: "Wig not found" });
     res.json(wig);
   } catch (err) {
@@ -69,30 +50,21 @@ export const getWig = async (req: Request, res: Response) => {
   }
 };
 
-// Update - פרטי הפאה בלבד. המיקום משתנה רק דרך מכירה, השאלה או החזרה
+// Update
 export const updateWig = async (req: Request, res: Response) => {
   try {
-    const wig = await Wig.findById(req.params.id);
-    if (!wig) return res.status(404).json({ error: "Wig not found" });
-    const { code, name, color, size, price, cost, warrantyTime, category, supplier } = req.body;
-    if (code && code !== wig.code) await assertCodeFree(code, wig._id);
-    wig.set({ code, name, color, size, price, cost, warrantyTime, category, supplier: supplier || undefined });
-    res.json(await wig.save());
+    const updated = await Wig.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!updated) return res.status(404).json({ error: "Wig not found" });
+    res.json(updated);
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
 };
 
-// Delete - רק פאה שלא נמכרה ולא נמצאת אצל פאנית, כדי שההיסטוריה תישאר שלמה
+// Delete
 export const deleteWig = async (req: Request, res: Response) => {
   try {
-    const id = req.params.id;
-    const used =
-      (await Customer.exists({ purchases: { $elemMatch: { itemType: "Wig", item: id } } })) ||
-      (await HairdresserSale.exists({ $or: [{ wig: id }, { "items.refs": id }] })) ||
-      (await HairdresserLoan.exists({ wig: id, status: { $ne: "returned" } }));
-    if (used) return res.status(409).json({ error: "אי אפשר למחוק פאה שנמכרה או שנמצאת אצל פאנית" });
-    const deleted = await Wig.findByIdAndDelete(id);
+    const deleted = await Wig.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Wig not found" });
     res.json({ message: "Wig deleted" });
   } catch (err) {

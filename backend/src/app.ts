@@ -13,7 +13,6 @@ import wigRoutes from "./routes/wigRoutes";
 import appointmentRoutes from "./routes/appointmentRoutes";
 import reportRoutes from "./routes/reportRoutes";
 import hairdresserRoutes from "./routes/hairdresserRoutes";
-import expenseRoutes from "./routes/expenseRoutes";
 import attendanceRoutes from "./routes/attendanceRoutes";
 import authRoutes from "./routes/authRoutes";
 import { authMiddleware, managerOrListOnly, requireRole } from "./middleware/auth";
@@ -45,7 +44,6 @@ app.use("/api/services", authMiddleware, managerOrListOnly, serviceRoutes);
 app.use("/api/wigs", authMiddleware, managerOrListOnly, wigRoutes);
 app.use("/api/reports", authMiddleware, requireRole("manager"), reportRoutes);
 app.use("/api/hairdressers", authMiddleware, requireRole("manager"), hairdresserRoutes);
-app.use("/api/expenses", authMiddleware, requireRole("manager"), expenseRoutes);
 app.use("/api/employees", authMiddleware, requireRole("manager"), employeeRoutes);
 app.use("/api/employees-monthly", authMiddleware, requireRole("manager"), employeeMonthlyRoutes);
 

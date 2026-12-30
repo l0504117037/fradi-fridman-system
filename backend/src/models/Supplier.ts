@@ -1,15 +1,9 @@
-import mongoose, { Schema, Document, Types } from "mongoose";
-import { ILineItem, LineItemSchema } from "./LineItem";
-import { IPayment, PaymentSchema } from "./Payment";
+import mongoose, { Schema, Document } from "mongoose";
 
 // תנועה מול ספק: קנייה ממנו, החזרה אליו, או תשלום לו
 export interface ISupplierTransaction {
-  _id: Types.ObjectId;
   type: "purchase" | "return" | "payment";
   amount: number;
-  // בתנועות ישנות אין פירוט ואין תשלומים, רק סכום
-  items: ILineItem[];
-  payments: IPayment[];
   date: Date;
   note?: string;
 }
@@ -20,14 +14,12 @@ export interface ISupplier extends Document {
   email?: string;
   address?: string;
   notes?: string;
-  transactions: Types.DocumentArray<ISupplierTransaction>;
+  transactions: ISupplierTransaction[];
 }
 
 const SupplierTransactionSchema: Schema = new Schema({
   type: { type: String, enum: ["purchase", "return", "payment"], required: true },
   amount: { type: Number, required: true },
-  items: [LineItemSchema],
-  payments: [PaymentSchema],
   date: { type: Date, default: Date.now },
   note: { type: String },
 });

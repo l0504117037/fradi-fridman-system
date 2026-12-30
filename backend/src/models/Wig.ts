@@ -6,9 +6,7 @@ export interface IWig extends Document {
   color?: string;
   size?: string;
   price: number;
-  cost?: number; // כמה עלתה לי
-  quantity: number; // כל רשומה היא פאה אחת: 1 = נמצאת אצלי, 0 = אצל פאנית / נמכרה / הוחזרה
-  returnedToSupplier?: boolean;
+  quantity: number;
   warrantyTime: number; // חודשים
   supplier?: Types.ObjectId;
   category: "boutique" | "standard";
@@ -21,9 +19,7 @@ const WigSchema: Schema = new Schema(
     color: { type: String },
     size: { type: String },
     price: { type: Number, required: true },
-    cost: { type: Number, min: 0 },
     quantity: { type: Number, required: true },
-    returnedToSupplier: { type: Boolean },
     warrantyTime: { type: Number, required: true },
     supplier: { type: Schema.Types.ObjectId, ref: "Supplier" },
     category: { type: String, enum: ["boutique", "standard"], required: true, default: "standard" },

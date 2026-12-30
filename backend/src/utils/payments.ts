@@ -21,13 +21,13 @@ export interface PaymentsBody {
   payment?: { amount: number; date?: string }; // הפורמט הישן, בלי אופן תשלום
 }
 
-export const parseAmount = (value: unknown): number => {
+const parseAmount = (value: unknown): number => {
   const amount = round2(Number(value));
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("יש להזין סכום תשלום גדול מאפס");
   return amount;
 };
 
-export const parseDateKey = (value: unknown): string => {
+const parseDateKey = (value: unknown): string => {
   const key = String(value).slice(0, 10);
   const date = new Date(`${key}T00:00:00Z`);
   const valid = /^20\d\d-\d\d-\d\d$/.test(key) && !isNaN(date.getTime()) && date.toISOString().startsWith(key);
@@ -35,7 +35,7 @@ export const parseDateKey = (value: unknown): string => {
   return key;
 };
 
-export const parseMethod = (value: unknown): PaymentMethod => {
+const parseMethod = (value: unknown): PaymentMethod => {
   if (!PAYMENT_METHODS.includes(value as PaymentMethod)) throw new Error("יש לבחור אופן תשלום");
   return value as PaymentMethod;
 };
