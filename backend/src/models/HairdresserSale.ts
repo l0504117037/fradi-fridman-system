@@ -1,18 +1,14 @@
 import mongoose, { Schema, Document, Types } from "mongoose";
 import { IHairdresser } from "./Hairdresser";
 import { IWig } from "./Wig";
-
-export interface IHairdresserSalePayment {
-  amount: number;
-  date: Date;
-}
+import { IPayment, PaymentSchema } from "./Payment";
 
 export interface IHairdresserSale extends Document {
   hairdresser: IHairdresser["_id"];
   wig: IWig["_id"];
   totalPrice: number;
   date: Date;
-  payments: IHairdresserSalePayment[];
+  payments: IPayment[];
   note?: string;
 }
 
@@ -22,7 +18,7 @@ const HairdresserSaleSchema: Schema = new Schema(
     wig:         { type: Schema.Types.ObjectId, ref: "Wig", required: true },
     totalPrice:  { type: Number, required: true },
     date:        { type: Date, required: true, default: Date.now },
-    payments:    [{ amount: { type: Number, required: true }, date: { type: Date, required: true } }],
+    payments:    [PaymentSchema],
     note:        { type: String },
   },
   { timestamps: true }

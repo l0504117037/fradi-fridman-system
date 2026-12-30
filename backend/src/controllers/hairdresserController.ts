@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import Hairdresser from "../models/Hairdresser";
 import HairdresserSale from "../models/HairdresserSale";
 import Wig from "../models/Wig";
+import { buildPayments, buildPaymentsToAdd, hasPayments, patchPayment } from "../utils/payments";
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -63,17 +64,15 @@ export const deleteHairdresser = async (req: Request, res: Response) => {
 
 export const addSale = async (req: Request, res: Response) => {
   try {
-    const { wigId, totalPrice, date, payment, note } = req.body;
+    const { wigId, totalPrice, date, note } = req.body;
     const wig = await Wig.findById(wigId);
     if (!wig) return res.status(404).json({ error: "פאה לא נמצאה" });
     if (wig.quantity <= 0) return res.status(400).json({ error: "אין במלאי" });
 
+    const payments = buildPayments(req.body, totalPrice);
+
     wig.quantity -= 1;
     await wig.save();
-
-    const payments = payment?.amount > 0
-      ? [{ amount: payment.amount, date: payment.date ? new Date(payment.date) : new Date() }]
-      : [];
 
     const sale = await new HairdresserSale({
       hairdresser: req.params.id,
@@ -93,8 +92,17 @@ export const addPayment = async (req: Request, res: Response) => {
   try {
     const sale = await HairdresserSale.findById(req.params.saleId);
     if (!sale) return res.status(404).json({ error: "מכירה לא נמצאה" });
-    const { amount, date } = req.body;
-    sale.payments.push({ amount, date: date ? new Date(date) : new Date() });
+    sale.payments.push(...buildPaymentsToAdd(req.body, sale.totalPrice, sale.payments));
+    await sale.save();
+    res.json(sale);
+  } catch (e) { res.status(400).json({ error: err(e) }); }
+};
+
+export const updatePayment = async (req: Request, res: Response) => {
+  try {
+    const sale = await HairdresserSale.findById(req.params.saleId);
+    if (!sale) return res.status(404).json({ error: "מכירה לא נמצאה" });
+    patchPayment(sale.payments, Number(req.params.index), req.body, sale.totalPrice);
     await sale.save();
     res.json(sale);
   } catch (e) { res.status(400).json({ error: err(e) }); }
@@ -102,8 +110,10 @@ export const addPayment = async (req: Request, res: Response) => {
 
 export const deleteSale = async (req: Request, res: Response) => {
   try {
-    const sale = await HairdresserSale.findByIdAndDelete(req.params.saleId);
+    const sale = await HairdresserSale.findById(req.params.saleId);
     if (!sale) return res.status(404).json({ error: "מכירה לא נמצאה" });
+    if (hasPayments(sale)) return res.status(409).json({ error: "אי אפשר למחוק מכירה שכבר שולם עליה" });
+    await sale.deleteOne();
     await Wig.findByIdAndUpdate(sale.wig, { $inc: { quantity: 1 } });
     res.json({ message: "נמחקה" });
   } catch (e) { res.status(500).json({ error: err(e) }); }

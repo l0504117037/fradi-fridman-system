@@ -1,103 +1,114 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { reportsApi } from "../api/reports";
-import { YearlySummaryMonth } from "../api/types";
-import { GREGORIAN_MONTH_NAMES, SHORT_MONTH_NAMES } from "../utils/date";
+import { PeriodSummary, YearlySummaryResponse } from "../api/types";
+import MethodsTable from "../components/MethodsTable";
+import { formatMonthLabel, GREGORIAN_MONTH_NAMES, SHORT_MONTH_NAMES } from "../utils/date";
+import { money, todayKey } from "../utils/payments";
 
-// ──────────────── helpers ────────────────
-
-const getYears = (months: YearlySummaryMonth[]): number[] => {
-  const years = new Set<number>([new Date().getFullYear()]);
-  for (const m of months) years.add(Number(m.month.split("-")[0]));
-  return Array.from(years).sort((a, b) => b - a);
+const EMPTY: PeriodSummary = {
+  incomeCommitted: 0,
+  incomeReceived: 0,
+  receivedFrom: { current: 0, previous: 0, advance: 0 },
+  expected: 0,
+  salesStatus: { received: 0, upcoming: 0, unsettled: 0 },
+  methods: [],
+  expenses: 0,
+  profit: 0,
+  categories: [],
 };
 
-const getMonthsForYear = (months: YearlySummaryMonth[], year: number): YearlySummaryMonth[] => {
-  const byMonth = new Map(months.filter((m) => m.month.startsWith(`${year}-`)).map((m) => [m.month, m]));
-  return Array.from({ length: 12 }, (_, i) => {
-    const key = `${year}-${String(i + 1).padStart(2, "0")}`;
-    return byMonth.get(key) ?? { month: key, incomeReceived: 0, incomeCommitted: 0, expenses: 0, profit: 0, categories: [] };
-  });
-};
+const fmtK = (n: number) => (Math.abs(n) >= 1000 ? `₪${Number((n / 1000).toFixed(1))}k` : `₪${n}`);
 
-const fmt = (n: number) => `₪${n.toLocaleString("he-IL")}`;
-const fmtK = (n: number) => (n >= 1000 ? `₪${(n / 1000).toFixed(0)}k` : `₪${n}`);
+const hasData = (p: PeriodSummary) =>
+  p.incomeCommitted > 0 || p.incomeReceived > 0 || p.expected > 0 || p.expenses > 0;
 
-// ──────────────── sub-components ────────────────
+interface Row {
+  label: string;
+  amount: number;
+  className?: string;
+  total?: boolean;
+}
 
-function MonthDetail({
-  data,
-  onClose,
-}: {
-  data: YearlySummaryMonth;
-  onClose: () => void;
-}) {
-  const [y, m] = data.month.split("-");
-  const label = `${GREGORIAN_MONTH_NAMES[Number(m) - 1]} ${y}`;
-
+function AmountTable({ title, rows }: { title: string; rows: Row[] }) {
   return (
-    <div className="month-detail">
-      <div className="month-detail-header">
-        <span className="month-detail-title">{label} — פירוט</span>
-        <button className="month-detail-close" onClick={onClose}>✕ סגור</button>
-      </div>
-
-      <div className="summary-cards">
-        <div className="summary-card summary-card--income">
-          <div className="label">הכנסות</div>
-          <div className="value">{fmt(data.incomeReceived)}</div>
-        </div>
-        <div className="summary-card summary-card--expense">
-          <div className="label">הוצאות</div>
-          <div className="value">{fmt(data.expenses)}</div>
-        </div>
-        <div className="summary-card summary-card--profit">
-          <div className="label">רווח</div>
-          <div className="value">{fmt(data.profit)}</div>
-        </div>
-      </div>
-
+    <div>
+      <h3 className="summary-subtitle">{title}</h3>
       <table>
-        <thead>
-          <tr>
-            <th>סוג</th>
-            <th>סכום</th>
-            <th>קטגוריה</th>
-          </tr>
-        </thead>
         <tbody>
-          {data.categories.map((cat) => (
-            <tr key={cat.label}>
-              <td>
-                <span className={cat.type === "income" ? "tag-income" : "tag-expense"}>
-                  {cat.type === "income" ? "הכנסה" : "הוצאה"}
-                </span>
-              </td>
-              <td>{fmt(cat.amount)}</td>
-              <td>{cat.label}</td>
+          {rows.map((r) => (
+            <tr key={r.label} className={r.total ? "total-row" : undefined}>
+              <td>{r.label}</td>
+              <td className={r.className}>{money(r.amount)}</td>
             </tr>
           ))}
-          {data.categories.length === 0 && (
-            <tr><td colSpan={3}>אין נתונים לחודש זה</td></tr>
-          )}
+          {rows.length === 0 && <tr><td>אין נתונים</td></tr>}
         </tbody>
       </table>
     </div>
   );
 }
 
-// ──────────────── main page ────────────────
+// הפירוט המלא של חודש או של שנה
+function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "year" }) {
+  const t = kind === "month"
+    ? { sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
+        expected: "עוד צפוי להיכנס החודש", status: "מה קורה עם המכירות של החודש" }
+    : { sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
+        expected: "עוד צפוי להיכנס השנה", status: "מה קורה עם המכירות של השנה" };
+  const { receivedFrom, salesStatus } = data;
+  const byType = (type: "income" | "expense", className: string): Row[] =>
+    data.categories.filter((c) => c.type === type).map((c) => ({ label: c.label, amount: c.amount, className }));
+
+  return (
+    <>
+      <div className="summary-cards">
+        <div className="summary-card summary-card--made">
+          <div className="label">כמה עשיתי</div>
+          <div className="value">{money(data.incomeCommitted)}</div>
+        </div>
+        <div className="summary-card summary-card--income">
+          <div className="label">כמה נכנס פיזית</div>
+          <div className="value">{money(data.incomeReceived)}</div>
+          {data.expected > 0 && <div className="card-note">ועוד צפוי {money(data.expected)}</div>}
+        </div>
+        <div className="summary-card summary-card--expense">
+          <div className="label">הוצאות</div>
+          <div className="value">{money(data.expenses)}</div>
+        </div>
+        <div className="summary-card summary-card--profit">
+          <div className="label">רווח (לפי מה שנכנס)</div>
+          <div className="value">{money(data.profit)}</div>
+        </div>
+      </div>
+
+      <div className="summary-tables">
+        <AmountTable title="מאיפה הגיע הכסף שנכנס" rows={[
+          { label: t.sales, amount: receivedFrom.current, className: "amount-paid" },
+          { label: t.previous, amount: receivedFrom.previous, className: "amount-paid" },
+          ...(receivedFrom.advance > 0 ? [{ label: t.advance, amount: receivedFrom.advance, className: "amount-paid" }] : []),
+          { label: 'סה"כ נכנס פיזית', amount: data.incomeReceived, total: true },
+          ...(data.expected > 0 ? [{ label: t.expected, amount: data.expected, className: "amount-upcoming" }] : []),
+        ]} />
+        <AmountTable title={t.status} rows={[
+          { label: "נכנס עד היום", amount: salesStatus.received, className: "amount-paid" },
+          { label: "ייכנס בהמשך", amount: salesStatus.upcoming, className: "amount-upcoming" },
+          { label: "לא הוסדר (חוב)", amount: salesStatus.unsettled, className: "amount-remaining" },
+          { label: 'סה"כ עשיתי', amount: data.incomeCommitted, total: true },
+        ]} />
+        <div>
+          <h3 className="summary-subtitle">לפי אופן תשלום</h3>
+          <MethodsTable methods={data.methods} />
+        </div>
+        <AmountTable title="פירוט מה שנכנס" rows={byType("income", "amount-paid")} />
+        <AmountTable title="פירוט הוצאות" rows={byType("expense", "amount-remaining")} />
+      </div>
+    </>
+  );
+}
 
 export default function SummariesPage() {
-  const [allMonths, setAllMonths] = useState<YearlySummaryMonth[]>([]);
+  const [report, setReport] = useState<YearlySummaryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [year, setYear] = useState(new Date().getFullYear());
@@ -108,57 +119,34 @@ export default function SummariesPage() {
     setError("");
     reportsApi
       .yearlySummary()
-      .then((r) => setAllMonths(r.months))
+      .then(setReport)
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, []);
 
-  const years = useMemo(() => getYears(allMonths), [allMonths]);
-  const yearMonths = useMemo(() => getMonthsForYear(allMonths, year), [allMonths, year]);
-
-  const yearTotals = useMemo(
-    () => yearMonths.reduce(
-      (acc, m) => ({
-        incomeReceived: acc.incomeReceived + m.incomeReceived,
-        expenses: acc.expenses + m.expenses,
-        profit: acc.profit + m.profit,
-      }),
-      { incomeReceived: 0, expenses: 0, profit: 0 }
-    ),
-    [yearMonths]
-  );
-
-  const yearCategories = useMemo(() => {
-    const map = new Map<string, { label: string; amount: number; type: "income" | "expense" }>();
-    for (const m of yearMonths) {
-      for (const cat of m.categories) {
-        const ex = map.get(cat.label);
-        if (ex) ex.amount += cat.amount;
-        else map.set(cat.label, { ...cat });
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.type !== b.type) return a.type === "income" ? -1 : 1;
-      return b.amount - a.amount;
+  const months = useMemo(() => {
+    const byMonth = new Map(report?.months.map((m) => [m.month, m]));
+    return Array.from({ length: 12 }, (_, i) => {
+      const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+      return { ...(byMonth.get(month) ?? EMPTY), month };
     });
-  }, [yearMonths]);
+  }, [report, year]);
 
-  const chartData = yearMonths.map((m, i) => ({
+  const yearData = report?.years.find((y) => y.year === String(year)) ?? EMPTY;
+  const currentMonth = (report?.today ?? todayKey()).slice(0, 7);
+  const selectedData = months.find((m) => m.month === selectedMonth);
+
+  const chartData = months.map((m, i) => ({
     name: SHORT_MONTH_NAMES[i],
-    הכנסות: m.incomeReceived,
+    "כמה עשיתי": m.incomeCommitted,
+    "נכנס פיזית": m.incomeReceived,
+    "עוד צפוי": m.expected,
     הוצאות: m.expenses,
-    month: m.month,
   }));
-
-  const selectedData = selectedMonth ? yearMonths.find((m) => m.month === selectedMonth) ?? null : null;
 
   const handleYearChange = (newYear: number) => {
     setYear(newYear);
     setSelectedMonth(null);
-  };
-
-  const handleMonthClick = (month: string) => {
-    setSelectedMonth((prev) => (prev === month ? null : month));
   };
 
   return (
@@ -166,51 +154,61 @@ export default function SummariesPage() {
       {error && <p className="error">{error}</p>}
       {loading && <p>טוען...</p>}
 
-      {/* Year navigation – always at the top */}
       <div className="year-nav">
-        <button className="nav-arrow" onClick={() => handleYearChange(year - 1)}>►</button>
+        <button className="nav-arrow" aria-label="שנה קודמת" onClick={() => handleYearChange(year - 1)}>►</button>
         <span className="year-nav-label">{year}</span>
-        <button className="nav-arrow" onClick={() => handleYearChange(year + 1)}>◄</button>
+        <button className="nav-arrow" aria-label="שנה הבאה" onClick={() => handleYearChange(year + 1)}>◄</button>
         <div className="year-legend">
-          <span className="legend-dot legend-dot--income" /> הכנסות
+          <span className="legend-dot legend-dot--made" /> כמה עשיתי
+          <span className="legend-dot legend-dot--income" /> נכנס פיזית
+          <span className="legend-dot legend-dot--expected" /> עוד צפוי
           <span className="legend-dot legend-dot--expense" /> הוצאות
         </div>
       </div>
 
-      {/* Bar chart */}
       <div className="yearly-chart">
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={chartData} barGap={2} barSize={14}>
+          <BarChart data={chartData} barGap={1} maxBarSize={14}>
             <XAxis dataKey="name" tick={{ fontSize: 11 }} />
             <YAxis tickFormatter={fmtK} tick={{ fontSize: 11 }} width={48} />
-            <Tooltip formatter={(val) => (typeof val === "number" ? fmt(val) : val)} />
-            <Bar dataKey="הכנסות" fill="#00b894" radius={[3, 3, 0, 0]} />
+            <Tooltip formatter={(val) => (typeof val === "number" ? money(val) : val)} />
+            <Bar dataKey="כמה עשיתי" fill="#8B3A5A" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="נכנס פיזית" stackId="in" fill="#00b894" />
+            <Bar dataKey="עוד צפוי" stackId="in" fill="#a3dccb" />
             <Bar dataKey="הוצאות" fill="#e17055" radius={[3, 3, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Detail panel – appears below chart when a month is selected */}
       {selectedData && (
-        <MonthDetail data={selectedData} onClose={() => setSelectedMonth(null)} />
+        <div className="month-detail">
+          <div className="month-detail-header">
+            <span className="month-detail-title">{formatMonthLabel(selectedData.month)} — פירוט</span>
+            <button className="month-detail-close" onClick={() => setSelectedMonth(null)}>✕ סגור</button>
+          </div>
+          <PeriodDetails data={selectedData} kind="month" />
+        </div>
       )}
 
-      {/* Month grid */}
+      <p className="muted">לחיצה על חודש פותחת את הפירוט שלו</p>
       <div className="month-grid">
-        {yearMonths.map((m, i) => {
-          const hasData = m.incomeReceived > 0 || m.expenses > 0;
-          const isSelected = m.month === selectedMonth;
+        {months.map((m, i) => {
+          const active = hasData(m);
           return (
             <div
               key={m.month}
-              className={`month-cell ${isSelected ? "month-cell--selected" : ""} ${!hasData ? "month-cell--empty" : ""}`}
-              onClick={() => hasData && handleMonthClick(m.month)}
+              className={`month-cell ${m.month === selectedMonth ? "month-cell--selected" : ""} ${active ? "" : "month-cell--empty"}`}
+              onClick={() => active && setSelectedMonth((prev) => (prev === m.month ? null : m.month))}
             >
               <div className="month-cell-name">{GREGORIAN_MONTH_NAMES[i]}</div>
-              {hasData ? (
+              {active ? (
                 <>
-                  <div className="month-cell-income">{fmt(m.incomeReceived)}</div>
-                  <div className="month-cell-expenses">{fmt(m.expenses)}</div>
+                  {(m.incomeCommitted > 0 || m.month <= currentMonth) && (
+                    <div className="month-cell-made">עשיתי {money(m.incomeCommitted)}</div>
+                  )}
+                  {m.month <= currentMonth && <div className="month-cell-income">נכנס {money(m.incomeReceived)}</div>}
+                  {m.expected > 0 && <div className="month-cell-expected">צפוי {money(m.expected)}</div>}
+                  {m.expenses > 0 && <div className="month-cell-expenses">הוצאות {money(m.expenses)}</div>}
                 </>
               ) : (
                 <div className="month-cell-empty">-</div>
@@ -220,64 +218,8 @@ export default function SummariesPage() {
         })}
       </div>
 
-      {/* Yearly totals – at the bottom */}
-      <div className="summary-cards" style={{ marginTop: "1rem" }}>
-        <div className="summary-card summary-card--income">
-          <div className="label">סה&quot;כ הכנסות</div>
-          <div className="value">{fmt(yearTotals.incomeReceived)}</div>
-        </div>
-        <div className="summary-card summary-card--expense">
-          <div className="label">סה&quot;כ הוצאות</div>
-          <div className="value">{fmt(yearTotals.expenses)}</div>
-        </div>
-        <div className="summary-card summary-card--profit">
-          <div className="label">רווח נקי</div>
-          <div className="value">{fmt(yearTotals.profit)}</div>
-        </div>
-      </div>
-
-      {/* Yearly breakdown by category */}
-      {yearCategories.length > 0 && (
-        <div style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-          {/* הכנסות */}
-          <div style={{ flex: 1, minWidth: 260 }}>
-            <h3 style={{ margin: "0 0 0.5rem" }}>פירוט הכנסות</h3>
-            <table>
-              <thead><tr><th>קטגוריה</th><th>סכום</th></tr></thead>
-              <tbody>
-                {yearCategories.filter(c => c.type === "income").map(c => (
-                  <tr key={c.label}>
-                    <td>{c.label}</td>
-                    <td className="amount-paid">{fmt(c.amount)}</td>
-                  </tr>
-                ))}
-                {yearCategories.filter(c => c.type === "income").length === 0 && (
-                  <tr><td colSpan={2}>אין נתונים</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* הוצאות */}
-          <div style={{ flex: 1, minWidth: 260 }}>
-            <h3 style={{ margin: "0 0 0.5rem" }}>פירוט הוצאות</h3>
-            <table>
-              <thead><tr><th>קטגוריה</th><th>סכום</th></tr></thead>
-              <tbody>
-                {yearCategories.filter(c => c.type === "expense").map(c => (
-                  <tr key={c.label}>
-                    <td>{c.label}</td>
-                    <td className="amount-remaining">{fmt(c.amount)}</td>
-                  </tr>
-                ))}
-                {yearCategories.filter(c => c.type === "expense").length === 0 && (
-                  <tr><td colSpan={2}>אין נתונים</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      <h2>סיכום שנת {year}</h2>
+      <PeriodDetails data={yearData} kind="year" />
     </div>
   );
 }

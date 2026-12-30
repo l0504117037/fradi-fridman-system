@@ -5,6 +5,13 @@ export const addMonths = (date: Date, months: number): Date => {
   return result;
 };
 
+// מוסיף חודשים לתאריך YYYY-MM-DD. 31 בינואר ועוד חודש = סוף פברואר, ולא מרץ
+export const addMonthsClamped = (dateKey: string, months: number): string => {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10);
+};
+
 // השרת באוויר עובד לפי שעון עולמי, לכן מחשבים במפורש לפי שעון ישראל
 const israelParts = (date: Date): Record<string, string> =>
   Object.fromEntries(

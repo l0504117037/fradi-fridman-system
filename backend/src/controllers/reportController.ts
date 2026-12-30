@@ -6,6 +6,9 @@ import Service, { IService } from "../models/Service";
 import Supplier from "../models/Supplier";
 import EmployeeMonthly from "../models/EmployeeMonthly";
 import { round2 } from "../utils/salary";
+import { israelDateKey } from "../utils/date";
+import { IPayment, PaymentMethod } from "../models/Payment";
+import { paymentDay, summarizePayments } from "../utils/payments";
 import HairdresserSale from "../models/HairdresserSale";
 import Hairdresser, { IHairdresser } from "../models/Hairdresser";
 
@@ -14,21 +17,37 @@ const getErrorMessage = (err: unknown): string => {
   return String(err);
 };
 
+// סכומים לפי אופן תשלום. "none" = תשלום ישן שנרשם בלי אופן
+type MethodKey = PaymentMethod | "none";
+interface MethodAmount {
+  method: MethodKey;
+  received: number;
+  upcoming: number;
+}
+
+const addMethodAmount = (list: MethodAmount[], payment: IPayment, today: string) => {
+  if (payment.returned) return;
+  const method = payment.method ?? "none";
+  let entry = list.find((m) => m.method === method);
+  if (!entry) list.push((entry = { method, received: 0, upcoming: 0 }));
+  const field = paymentDay(payment) <= today ? "received" : "upcoming";
+  entry[field] = round2(entry[field] + payment.amount);
+};
+
 interface MonthlySummaryEntry {
   month: string; // YYYY-MM
   itemName: string;
   unitPrice: number;
   quantity: number;
   totalPrice: number;
-  paid: number;
-  remaining: number;
+  paid: number; // נכנס עד היום
+  remaining: number; // לא הוסדר
+  // רק במכירות (לא בספקים ובעובדות)
+  upcoming?: number; // תשלומים עתידיים
+  methods?: MethodAmount[];
 }
 
-const monthKey = (date: Date): string => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  return `${y}-${m}`;
-};
+const monthKey = (date: Date): string => date.toISOString().slice(0, 7);
 
 const addEntry = (
   map: Map<string, MonthlySummaryEntry>,
@@ -36,14 +55,19 @@ const addEntry = (
   itemName: string,
   unitPrice: number,
   totalPrice: number,
-  paid: number
+  payments: IPayment[]
 ) => {
   const key = `${month}|${itemName}`;
   const entry = map.get(key) ?? { month, itemName, unitPrice, quantity: 0, totalPrice: 0, paid: 0, remaining: 0 };
+  const { received, upcoming, unsettled } = summarizePayments(payments, totalPrice);
   entry.quantity += 1;
-  entry.totalPrice += totalPrice;
-  entry.paid += paid;
-  entry.remaining = entry.totalPrice - entry.paid;
+  entry.totalPrice = round2(entry.totalPrice + totalPrice);
+  entry.paid = round2(entry.paid + received);
+  entry.upcoming = round2((entry.upcoming ?? 0) + upcoming);
+  entry.remaining = round2(entry.remaining + unsettled);
+  entry.methods ??= [];
+  const today = israelDateKey();
+  for (const p of payments) addMethodAmount(entry.methods, p, today);
   map.set(key, entry);
 };
 
@@ -103,14 +127,12 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
           const ref = productMap.get(String(purchase.item));
           const itemName = ref ? ref.type : "לא ידוע";
           const unitPrice = ref?.price ?? 0;
-          const paid = purchase.payments.reduce((sum, p) => sum + p.amount, 0);
-          addEntry(productsMap, monthKey(purchase.date), itemName, unitPrice, purchase.totalPrice, paid);
+          addEntry(productsMap, monthKey(purchase.date), itemName, unitPrice, purchase.totalPrice, purchase.payments);
         } else {
           const ref = wigMap.get(String(purchase.item));
           const itemName = ref ? `${ref.name} (${catLabel(ref)})` : "לא ידוע";
           const unitPrice = ref?.price ?? 0;
-          const paid = purchase.payments.reduce((sum, p) => sum + p.amount, 0);
-          addEntry(customerWigsMap, monthKey(purchase.date), itemName, unitPrice, purchase.totalPrice, paid);
+          addEntry(customerWigsMap, monthKey(purchase.date), itemName, unitPrice, purchase.totalPrice, purchase.payments);
         }
       }
 
@@ -118,8 +140,7 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
         const ref = serviceMap.get(String(record.service));
         const serviceName = ref?.name ?? "לא ידוע";
         const unitPrice = ref?.price ?? 0;
-        const paid = record.payments.reduce((sum, p) => sum + p.amount, 0);
-        addEntry(servicesMap, monthKey(record.date), serviceName, unitPrice, record.price, paid);
+        addEntry(servicesMap, monthKey(record.date), serviceName, unitPrice, record.price, record.payments);
       }
     }
 
@@ -127,8 +148,7 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
       const wigRef = wigMap.get(String((hs.wig as any)._id ?? hs.wig));
       const itemName = wigRef ? `${wigRef.name} (${catLabel(wigRef)})` : "לא ידוע";
       const unitPrice = wigRef?.price ?? 0;
-      const paid = hs.payments.reduce((sum, p) => sum + p.amount, 0);
-      addEntry(hairdresserWigsMap, monthKey(hs.date), itemName, unitPrice, hs.totalPrice, paid);
+      addEntry(hairdresserWigsMap, monthKey(hs.date), itemName, unitPrice, hs.totalPrice, hs.payments);
     }
 
     // ספקים: רכישות vs תשלומים לפי חודש
@@ -179,14 +199,7 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
       const name = h ? `${h.firstName} ${h.lastName}` : "לא ידוע";
       const w = hs.wig as IWig;
       const cat = w?.category === "boutique" ? "בוטיק" : "סטנדרט";
-      const key = `${monthKey(hs.date)}|${name} — ${cat}`;
-      const paid = hs.payments.reduce((s, p) => s + p.amount, 0);
-      const e = hairdressersByCatMap.get(key) ?? {
-        month: monthKey(hs.date), itemName: `${name} — ${cat}`,
-        unitPrice: 0, quantity: 0, totalPrice: 0, paid: 0, remaining: 0,
-      };
-      e.quantity += 1; e.totalPrice += hs.totalPrice; e.paid += paid; e.remaining = e.totalPrice - e.paid;
-      hairdressersByCatMap.set(key, e);
+      addEntry(hairdressersByCatMap, monthKey(hs.date), `${name} — ${cat}`, 0, hs.totalPrice, hs.payments);
     }
 
     res.json({
@@ -204,7 +217,7 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
 };
 
 // ────────────────────────────────────────────────────────────────────
-// סיכום שנתי: הכנסות, הוצאות, רווח לפי חודש (בסיס מזומן)
+// סיכום לפי חודש ולפי שנה: כמה נמכר, כמה נכנס פיזית, הוצאות ורווח
 // ────────────────────────────────────────────────────────────────────
 interface CategoryEntry {
   label: string;
@@ -212,125 +225,146 @@ interface CategoryEntry {
   type: "income" | "expense";
 }
 
-interface MonthEntry {
-  incomeReceived: number;
-  incomeCommitted: number;
+interface PeriodSummary {
+  incomeCommitted: number; // כמה עשיתי: כל המכירות של התקופה במחיר מלא
+  incomeReceived: number; // כמה נכנס פיזית בתקופה, עד היום
+  // מאיפה הגיע מה שנכנס
+  receivedFrom: { current: number; previous: number; advance: number };
+  expected: number; // תשלומים שתאריכם בתקופה, אבל עוד לא הגיע
+  // מה קרה עם המכירות של התקופה. הסכום שווה ל-incomeCommitted
+  salesStatus: { received: number; upcoming: number; unsettled: number };
+  methods: MethodAmount[]; // לפי תאריך התשלום. received מסתכם ל-incomeReceived
   expenses: number;
-  profit: number;
-  categories: Map<string, CategoryEntry>;
+  profit: number; // נכנס פיזית פחות הוצאות
+  categories: CategoryEntry[];
 }
+
+interface Sale {
+  date: Date;
+  total: number;
+  payments: IPayment[];
+  label: string;
+}
+
+interface Expense {
+  date: Date;
+  amount: number;
+  label: string;
+}
+
+// keyLength: 7 = לפי חודש (YYYY-MM), 4 = לפי שנה (YYYY)
+const summarizePeriods = (sales: Sale[], expenses: Expense[], keyLength: 7 | 4) => {
+  const today = israelDateKey();
+  const periods = new Map<string, PeriodSummary>();
+  const keyOf = (date: Date) => date.toISOString().slice(0, keyLength);
+
+  const get = (key: string): PeriodSummary => {
+    let period = periods.get(key);
+    if (!period) {
+      period = {
+        incomeCommitted: 0,
+        incomeReceived: 0,
+        receivedFrom: { current: 0, previous: 0, advance: 0 },
+        expected: 0,
+        salesStatus: { received: 0, upcoming: 0, unsettled: 0 },
+        methods: [],
+        expenses: 0,
+        profit: 0,
+        categories: [],
+      };
+      periods.set(key, period);
+    }
+    return period;
+  };
+
+  const addCategory = (period: PeriodSummary, type: CategoryEntry["type"], label: string, amount: number) => {
+    const existing = period.categories.find((c) => c.type === type && c.label === label);
+    if (existing) existing.amount = round2(existing.amount + amount);
+    else period.categories.push({ label, amount, type });
+  };
+
+  for (const sale of sales) {
+    const saleKey = keyOf(sale.date);
+    const salePeriod = get(saleKey);
+    const status = summarizePayments(sale.payments, sale.total);
+    salePeriod.incomeCommitted = round2(salePeriod.incomeCommitted + sale.total);
+    salePeriod.salesStatus.received = round2(salePeriod.salesStatus.received + status.received);
+    salePeriod.salesStatus.upcoming = round2(salePeriod.salesStatus.upcoming + status.upcoming);
+    salePeriod.salesStatus.unsettled = round2(salePeriod.salesStatus.unsettled + status.unsettled);
+
+    for (const payment of sale.payments) {
+      if (payment.returned) continue;
+      const key = keyOf(payment.date);
+      const period = get(key);
+      addMethodAmount(period.methods, payment, today);
+      if (paymentDay(payment) > today) {
+        period.expected = round2(period.expected + payment.amount);
+        continue;
+      }
+      const source = saleKey === key ? "current" : saleKey < key ? "previous" : "advance";
+      period.receivedFrom[source] = round2(period.receivedFrom[source] + payment.amount);
+      period.incomeReceived = round2(period.incomeReceived + payment.amount);
+      addCategory(period, "income", sale.label, payment.amount);
+    }
+  }
+
+  for (const expense of expenses) {
+    const period = get(keyOf(expense.date));
+    period.expenses = round2(period.expenses + expense.amount);
+    addCategory(period, "expense", expense.label, expense.amount);
+  }
+
+  return Array.from(periods, ([key, period]) => {
+    period.profit = round2(period.incomeReceived - period.expenses);
+    period.categories.sort((a, b) =>
+      a.type !== b.type ? (a.type === "income" ? -1 : 1) : b.amount - a.amount
+    );
+    return { key, ...period };
+  }).sort((a, b) => a.key.localeCompare(b.key));
+};
 
 export const getYearlySummary = async (_req: Request, res: Response) => {
   try {
-    const monthMap = new Map<string, MonthEntry>();
+    const [customers, hairdresserSales, suppliers, employeeMonthly] = await Promise.all([
+      Customer.find().select("purchases services"),
+      HairdresserSale.find(),
+      Supplier.find().select("name transactions"),
+      EmployeeMonthly.find().select("date salaryPaid"),
+    ]);
 
-    const getOrCreate = (month: string): MonthEntry => {
-      if (!monthMap.has(month))
-        monthMap.set(month, { incomeReceived: 0, incomeCommitted: 0, expenses: 0, profit: 0, categories: new Map() });
-      return monthMap.get(month)!;
-    };
-
-    const addAmount = (
-      month: string,
-      type: "income" | "expense",
-      label: string,
-      amount: number
-    ) => {
-      const entry = getOrCreate(month);
-      if (type === "income") entry.incomeReceived += amount;
-      else entry.expenses += amount;
-      entry.profit = entry.incomeReceived - entry.expenses;
-      const cat = entry.categories.get(label);
-      if (cat) cat.amount += amount;
-      else entry.categories.set(label, { label, amount, type });
-    };
-
-    // הכנסות מלקוחות (לפי תאריך תשלום)
-    const customers = await Customer.find().select("purchases services");
-
-    // טעינת כל הפאות שנמכרו ללקוחות — לצורך קטגוריה
-    const customerWigIds = new Set<string>();
+    const wigIds = new Set<string>(hairdresserSales.map((hs) => String(hs.wig)));
     for (const c of customers)
-      for (const p of c.purchases)
-        if (p.itemType === "Wig") customerWigIds.add(String(p.item));
-    const customerWigArr = await Wig.find({ _id: { $in: Array.from(customerWigIds) } }).select("category");
-    const customerWigCatMap = new Map(customerWigArr.map((w) => [String(w._id), w.category]));
+      for (const p of c.purchases) if (p.itemType === "Wig") wigIds.add(String(p.item));
+    const wigs = await Wig.find({ _id: { $in: Array.from(wigIds) } }).select("category");
+    const wigCategory = new Map(wigs.map((w) => [String(w._id), w.category]));
+    const catLabel = (wigId: unknown) => (wigCategory.get(String(wigId)) === "boutique" ? "בוטיק" : "סטנדרט");
 
+    const sales: Sale[] = [];
     for (const customer of customers) {
-      for (const purchase of customer.purchases) {
-        if (purchase.itemType === "Wig") {
-          const cat = customerWigCatMap.get(String(purchase.item)) === "boutique" ? "בוטיק" : "סטנדרט";
-          for (const payment of purchase.payments)
-            addAmount(monthKey(payment.date), "income", `פאות לקוחות - ${cat}`, payment.amount);
-        } else {
-          for (const payment of purchase.payments)
-            addAmount(monthKey(payment.date), "income", "מוצרים", payment.amount);
-        }
+      for (const p of customer.purchases) {
+        const label = p.itemType === "Wig" ? `פאות לקוחות - ${catLabel(p.item)}` : "מוצרים";
+        sales.push({ date: p.date, total: p.totalPrice, payments: p.payments, label });
       }
-      for (const record of customer.services) {
-        for (const payment of record.payments) {
-          addAmount(monthKey(payment.date), "income", "שירותים", payment.amount);
-        }
-      }
+      for (const s of customer.services)
+        sales.push({ date: s.date, total: s.price, payments: s.payments, label: "שירותים" });
     }
+    for (const hs of hairdresserSales)
+      sales.push({ date: hs.date, total: hs.totalPrice, payments: hs.payments, label: `פאות פאניות - ${catLabel(hs.wig)}` });
 
-    // הכנסות ממכירות פאניות (לפי תאריך תשלום)
-    const hairdresserSalesYearly = await HairdresserSale.find().populate<{ wig: IWig }>("wig");
-    for (const hs of hairdresserSalesYearly) {
-      const cat = (hs.wig as IWig).category === "boutique" ? "בוטיק" : "סטנדרט";
-      for (const payment of hs.payments)
-        addAmount(monthKey(payment.date), "income", `פאות פאניות - ${cat}`, payment.amount);
-    }
+    // הוצאות: תשלומים לספקים, ושכר ששולם בפועל
+    const expenses: Expense[] = [];
+    for (const supplier of suppliers)
+      for (const tx of supplier.transactions)
+        if (tx.type === "payment")
+          expenses.push({ date: tx.date, amount: tx.amount, label: `ספקים - ${supplier.name}` });
+    for (const em of employeeMonthly)
+      if (em.salaryPaid > 0) expenses.push({ date: em.date, amount: em.salaryPaid, label: "משכורות" });
 
-    // הוצאות לספקים (תשלומים בלבד)
-    const suppliers = await Supplier.find().select("name transactions");
-    for (const supplier of suppliers) {
-      for (const tx of supplier.transactions) {
-        if (tx.type === "payment") {
-          addAmount(monthKey(tx.date), "expense", `ספקים - ${supplier.name}`, tx.amount);
-        }
-      }
-    }
-
-    // הוצאות שכר עובדים
-    const employeeMonthly = await EmployeeMonthly.find().select("date salaryPaid");
-    for (const em of employeeMonthly) {
-      if (em.salaryPaid > 0) {
-        addAmount(monthKey(em.date), "expense", "משכורות", em.salaryPaid);
-      }
-    }
-
-    // מחויב – הכנסות על בסיס הצטברות (לפי תאריך מכירה/שירות)
-    for (const customer of customers) {
-      for (const purchase of customer.purchases) {
-        const entry = getOrCreate(monthKey(purchase.date));
-        entry.incomeCommitted += purchase.totalPrice;
-      }
-      for (const record of customer.services) {
-        const entry = getOrCreate(monthKey(record.date));
-        entry.incomeCommitted += record.price;
-      }
-    }
-    for (const hs of hairdresserSalesYearly) {
-      const entry = getOrCreate(monthKey(hs.date));
-      entry.incomeCommitted += hs.totalPrice;
-    }
-
-    const months = Array.from(monthMap.entries())
-      .map(([month, data]) => ({
-        month,
-        incomeReceived: data.incomeReceived,
-        incomeCommitted: data.incomeCommitted,
-        expenses: data.expenses,
-        profit: data.profit,
-        categories: Array.from(data.categories.values()).sort((a, b) => {
-          if (a.type !== b.type) return a.type === "income" ? -1 : 1;
-          return b.amount - a.amount;
-        }),
-      }))
-      .sort((a, b) => a.month.localeCompare(b.month));
-
-    res.json({ months });
+    res.json({
+      today: israelDateKey(),
+      months: summarizePeriods(sales, expenses, 7).map(({ key, ...m }) => ({ month: key, ...m })),
+      years: summarizePeriods(sales, expenses, 4).map(({ key, ...y }) => ({ year: key, ...y })),
+    });
   } catch (err) {
     res.status(500).json({ error: getErrorMessage(err) });
   }

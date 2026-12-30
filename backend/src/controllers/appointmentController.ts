@@ -6,7 +6,7 @@ import Product from "../models/Product";
 import Wig from "../models/Wig";
 import Service from "../models/Service";
 import { addMonths } from "../utils/date";
-import { hasPayments } from "../utils/payments";
+import { buildPayments, hasPayments, PaymentsBody } from "../utils/payments";
 
 // ללוח השנה מספיקים פרטי הקשר של הלקוחה, בלי רכישות ותשלומים
 const CUSTOMER_FIELDS = "firstname lastname phone";
@@ -16,7 +16,7 @@ const getErrorMessage = (err: unknown): string => {
   return String(err);
 };
 
-interface ActionInput {
+interface ActionInput extends PaymentsBody {
   actionKind: ActionKind;
   note?: string;
   // לפעולת רכישה
@@ -26,8 +26,6 @@ interface ActionInput {
   // לפעולת שירות
   serviceId?: string;
   price?: number;
-  // משותף
-  payment?: { amount: number; date?: string };
 }
 
 interface ActionResult {
@@ -40,7 +38,7 @@ interface ActionResult {
 
 // יוצר רכישה/שירות חדש אצל הלקוחה (כולל הורדה מהמלאי), ומחזיר את פרטי הקישור לתור
 const applyAction = async (customer: ICustomer, actionDate: Date, input: ActionInput): Promise<ActionResult> => {
-  const { actionKind, note, itemType, itemId, totalPrice, serviceId, price, payment } = input;
+  const { actionKind, note, itemType, itemId, totalPrice, serviceId, price } = input;
 
   if (actionKind === "purchase") {
     if (itemType !== "Product" && itemType !== "Wig") {
@@ -53,6 +51,7 @@ const applyAction = async (customer: ICustomer, actionDate: Date, input: ActionI
     if (item.quantity <= 0) throw new Error("אין במלאי");
 
     const finalPrice = totalPrice ?? item.price;
+    const payments = buildPayments(input, finalPrice, actionDate);
 
     // הורדה מהמלאי
     item.quantity -= 1;
@@ -62,9 +61,7 @@ const applyAction = async (customer: ICustomer, actionDate: Date, input: ActionI
       itemType,
       item: item._id,
       totalPrice: finalPrice,
-      payments: payment
-        ? [{ amount: payment.amount, date: payment.date ? new Date(payment.date) : actionDate }]
-        : [],
+      payments,
       date: actionDate,
       warrantyEnd: addMonths(actionDate, item.warrantyTime),
     } as any);
@@ -87,9 +84,7 @@ const applyAction = async (customer: ICustomer, actionDate: Date, input: ActionI
   customer.services.push({
     service: service._id,
     price: finalPrice,
-    payments: payment
-      ? [{ amount: payment.amount, date: payment.date ? new Date(payment.date) : actionDate }]
-      : [],
+    payments: buildPayments(input, finalPrice, actionDate),
     date: actionDate,
     note,
   } as any);
@@ -162,7 +157,7 @@ const backfillRefItem = async (appointment: IAppointment) => {
 //   itemType?, itemId?, totalPrice?,
 //   // לפעולת שירות:
 //   serviceId?, price?,
-//   payment?: { amount, date? }
+//   payments?: [{ method, amount, date?, installments?, rows? }]
 // }
 export const createAppointment = async (req: Request, res: Response) => {
   try {
@@ -284,6 +279,9 @@ export const updateAppointment = async (req: Request, res: Response) => {
         actionKind,
         note: note ?? appointment.note,
         ...actionInput,
+        // תשלומים נרשמים ביצירה או בכרטיס הלקוחה, לא בעדכון תור
+        payment: undefined,
+        payments: undefined,
       });
 
       appointment.actionKind = actionKind;

@@ -1,6 +1,37 @@
+export type PaymentMethod = "credit" | "cheque" | "cash" | "transfer" | "bit";
+
+// עסקה בתשלומים נשמרת כשורה נפרדת לכל חודש
 export interface Payment {
   amount: number;
   date: string;
+  method?: PaymentMethod; // חסר בתשלומים ישנים
+  installment?: number;
+  installments?: number;
+  chequeNumber?: string;
+  returned?: boolean; // לא התקבל בפועל
+}
+
+export interface PaymentInput {
+  method: PaymentMethod;
+  amount: number;
+  date: string;
+  installments?: number;
+  rows?: { amount: number; date: string; chequeNumber?: string }[];
+}
+
+export interface PaymentPatch {
+  expected: { amount: number; date: string };
+  amount?: number;
+  date?: string;
+  method?: PaymentMethod;
+  chequeNumber?: string;
+  returned?: boolean;
+}
+
+export interface MethodAmount {
+  method: PaymentMethod | "none";
+  received: number;
+  upcoming: number;
 }
 
 export interface Product {
@@ -93,8 +124,9 @@ export interface HistoryItem {
   kind: "purchase" | "service";
   _id: string;
   date: string;
-  paid: number;
-  balance: number;
+  paid: number; // נכנס עד היום
+  upcoming: number; // תשלומים עתידיים
+  balance: number; // לא הוסדר
   payments: Payment[];
   // purchase-only fields
   itemType?: "Product" | "Wig";
@@ -140,6 +172,9 @@ export interface MonthlySummaryEntry {
   totalPrice: number;
   paid: number;
   remaining: number;
+  // רק בסיכומי מכירות
+  upcoming?: number;
+  methods?: MethodAmount[];
 }
 
 export interface MonthlySummaryReport {
@@ -159,17 +194,22 @@ export interface CategoryAmount {
   type: "income" | "expense";
 }
 
-export interface YearlySummaryMonth {
-  month: string; // YYYY-MM
-  incomeReceived: number;
-  incomeCommitted: number;
+export interface PeriodSummary {
+  incomeCommitted: number; // כמה עשיתי
+  incomeReceived: number; // כמה נכנס פיזית
+  receivedFrom: { current: number; previous: number; advance: number };
+  expected: number;
+  salesStatus: { received: number; upcoming: number; unsettled: number };
+  methods: MethodAmount[];
   expenses: number;
   profit: number;
   categories: CategoryAmount[];
 }
 
 export interface YearlySummaryResponse {
-  months: YearlySummaryMonth[];
+  today: string; // YYYY-MM-DD
+  months: (PeriodSummary & { month: string })[]; // YYYY-MM
+  years: (PeriodSummary & { year: string })[]; // YYYY
 }
 
 export interface Employee {
@@ -262,7 +302,7 @@ export interface CreateAppointmentInput {
   serviceId?: string;
   price?: number;
   // משותף
-  payment?: { amount: number; date?: string };
+  payments?: PaymentInput[];
 }
 
 // בקשה לעדכון תור קיים - כל השדות אופציונליים

@@ -1,11 +1,11 @@
-import { Fragment, FormEvent, useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { customersApi } from "../api/customers";
 import { CustomerHistory, HistoryItem, Product, Wig } from "../api/types";
-import Modal from "../components/Modal";
+import AddPaymentModal from "../components/AddPaymentModal";
+import PaymentsTable from "../components/PaymentsTable";
+import { money, todayKey } from "../utils/payments";
 import AppointmentActionModal from "../components/AppointmentActionModal";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -95,8 +95,9 @@ export default function CustomerDetailPage() {
             <th>סוג</th>
             <th>פריט / שירות</th>
             <th>מחיר</th>
-            <th>שולם</th>
-            <th>יתרה</th>
+            <th>נכנס עד היום</th>
+            <th>עתיד להיכנס</th>
+            <th>לא הוסדר</th>
             <th>אחריות עד</th>
             <th></th>
           </tr>
@@ -114,9 +115,10 @@ export default function CustomerDetailPage() {
                   <td>{new Date(item.date).toLocaleDateString("he-IL")}</td>
                   <td>{kindLabel(item)}</td>
                   <td>{itemName(item)}</td>
-                  <td>{(item.kind === "purchase" ? item.totalPrice : item.price) ?? "-"}</td>
-                  <td>{item.paid}</td>
-                  <td className={item.balance > 0 ? "balance-positive" : "balance-zero"}>{item.balance}</td>
+                  <td>{money((item.kind === "purchase" ? item.totalPrice : item.price) ?? 0)}</td>
+                  <td>{money(item.paid)}</td>
+                  <td className="amount-upcoming">{money(item.upcoming)}</td>
+                  <td className={item.balance > 0 ? "balance-positive" : "balance-zero"}>{money(item.balance)}</td>
                   <td>{item.warrantyEnd ? new Date(item.warrantyEnd).toLocaleDateString("he-IL") : "-"}</td>
                   <td>
                     {item.balance > 0 && (
@@ -134,27 +136,16 @@ export default function CustomerDetailPage() {
                 </tr>
                 {isExpanded && (
                   <tr className="payments-row">
-                    <td colSpan={8}>
-                      {item.payments.length === 0 ? (
-                        <span className="no-payments">אין עדיין תשלומים</span>
-                      ) : (
-                        <table className="payments-table">
-                          <thead>
-                            <tr>
-                              <th>תאריך</th>
-                              <th>סכום</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {item.payments.map((p, idx) => (
-                              <tr key={idx}>
-                                <td>{new Date(p.date).toLocaleDateString("he-IL")}</td>
-                                <td>{p.amount}₪</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
+                    <td colSpan={9}>
+                      <PaymentsTable
+                        payments={item.payments}
+                        onPatch={(index, patch) =>
+                          item.kind === "purchase"
+                            ? customersApi.updatePurchasePayment(customer._id, item._id, index, patch)
+                            : customersApi.updateServicePayment(customer._id, item._id, index, patch)
+                        }
+                        onDone={load}
+                      />
                     </td>
                   </tr>
                 )}
@@ -163,7 +154,7 @@ export default function CustomerDetailPage() {
           })}
           {history.length === 0 && (
             <tr>
-              <td colSpan={8}>אין עדיין היסטוריה ללקוחה זו</td>
+              <td colSpan={9}>אין עדיין היסטוריה ללקוחה זו</td>
             </tr>
           )}
         </tbody>
@@ -172,7 +163,7 @@ export default function CustomerDetailPage() {
       {showActionModal && (
         <AppointmentActionModal
           fixedCustomer={customer}
-          initialDate={today()}
+          initialDate={todayKey()}
           initialTime=""
           onClose={() => setShowActionModal(false)}
           onDone={() => {
@@ -184,8 +175,13 @@ export default function CustomerDetailPage() {
 
       {paymentTarget && (
         <AddPaymentModal
-          customerId={customer._id}
-          item={paymentTarget}
+          name={itemName(paymentTarget)}
+          due={paymentTarget.balance}
+          onSubmit={(payments) =>
+            paymentTarget.kind === "purchase"
+              ? customersApi.addPurchasePayment(customer._id, paymentTarget._id, payments)
+              : customersApi.addServicePayment(customer._id, paymentTarget._id, payments)
+          }
           onClose={() => setPaymentTarget(null)}
           onDone={() => {
             setPaymentTarget(null);
@@ -209,70 +205,4 @@ function itemName(item: HistoryItem): string {
     return item.itemType === "Wig" ? (it as Wig).name : (it as Product).type;
   }
   return item.service?.name ?? "-";
-}
-
-// =====================================================
-// הוספת תשלום לפעולה קיימת
-// =====================================================
-
-function AddPaymentModal({
-  customerId,
-  item,
-  onClose,
-  onDone,
-}: {
-  customerId: string;
-  item: HistoryItem;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [amount, setAmount] = useState<number | "">("");
-  const [date, setDate] = useState(today());
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (amount === "" || Number(amount) <= 0) {
-      setError("יש להזין סכום");
-      return;
-    }
-    setSaving(true);
-    setError("");
-    try {
-      if (item.kind === "purchase") {
-        await customersApi.addPurchasePayment(customerId, item._id, { amount: Number(amount), date });
-      } else {
-        await customersApi.addServicePayment(customerId, item._id, { amount: Number(amount), date });
-      }
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal title={`הוספת תשלום (יתרה נוכחית: ${item.balance}₪)`} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="form">
-        <label>
-          סכום
-          <input
-            type="number"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-          />
-        </label>
-        <label>
-          תאריך
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={saving}>
-          {saving ? "שומר..." : "שמירה"}
-        </button>
-      </form>
-    </Modal>
-  );
 }

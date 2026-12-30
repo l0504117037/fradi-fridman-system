@@ -1,10 +1,14 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { hairdressersApi } from "../api/hairdressers";
 import { wigsApi } from "../api/wigs";
 import { Hairdresser, HairdresserSale, MonthlySummaryEntry, Wig } from "../api/types";
 import Modal from "../components/Modal";
 import MonthlySummaryModal from "../components/MonthlySummaryModal";
+import AddPaymentModal from "../components/AddPaymentModal";
+import PaymentFields from "../components/PaymentFields";
+import PaymentsTable from "../components/PaymentsTable";
+import { addToMethods, methodsOf, newPaymentLine, round2, summarizePayments, todayKey, toPaymentInputs } from "../utils/payments";
 import { GREGORIAN_MONTH_NAMES } from "../utils/date";
 
 const fmt = (n: number) => `₪${n.toLocaleString("he-IL")}`;
@@ -24,9 +28,14 @@ const toEntriesByCategory = (sales: HairdresserSale[]): MonthlySummaryEntry[] =>
     const month = sale.date.slice(0, 7);
     const cat = sale.wig?.category === "boutique" ? "בוטיק" : "סטנדרט";
     const key = `${month}|${cat}`;
-    const paid = sale.payments.reduce((s, p) => s + p.amount, 0);
+    const { received, upcoming, unsettled } = summarizePayments(sale.payments, sale.totalPrice);
     const e = map.get(key) ?? { month, itemName: cat, unitPrice: 0, quantity: 0, totalPrice: 0, paid: 0, remaining: 0 };
-    e.quantity += 1; e.totalPrice += sale.totalPrice; e.paid += paid; e.remaining = e.totalPrice - e.paid;
+    e.quantity += 1;
+    e.totalPrice = round2(e.totalPrice + sale.totalPrice);
+    e.paid = round2(e.paid + received);
+    e.upcoming = round2((e.upcoming ?? 0) + upcoming);
+    e.remaining = round2(e.remaining + unsettled);
+    e.methods = addToMethods(e.methods ?? [], methodsOf(sale.payments));
     map.set(key, e);
   }
   return Array.from(map.values());
@@ -43,6 +52,7 @@ export default function HairdresserDetailPage() {
   const [showSaleModal, setShowSaleModal] = useState(false);
   const [paymentSale, setPaymentSale] = useState<HairdresserSale | null>(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [expandedSale, setExpandedSale] = useState<string | null>(null);
 
   const load = async () => {
     if (!id) return;
@@ -74,9 +84,8 @@ export default function HairdresserDetailPage() {
   };
 
   const totalDue = sales.reduce((s, r) => s + r.totalPrice, 0);
-  const totalPaid = sales.reduce((s, r) => s + r.payments.reduce((a, p) => a + p.amount, 0), 0);
-  const balance = totalDue - totalPaid;
-
+  const { received: totalPaid, upcoming: totalUpcoming, unsettled: balance } =
+    summarizePayments(sales.flatMap((s) => s.payments), totalDue);
 
   if (loading) return <div className="page"><p>טוען...</p></div>;
   if (error) return <div className="page"><p className="error">{error}</p></div>;
@@ -96,15 +105,19 @@ export default function HairdresserDetailPage() {
 
       <div className="summary-cards" style={{ marginBottom: "1.5rem" }}>
         <div className="summary-card summary-card--expense">
-          <div className="label">סה"כ לתשלום</div>
+          <div className="label">סה"כ מכירות</div>
           <div className="value">{fmt(totalDue)}</div>
         </div>
         <div className="summary-card summary-card--income">
-          <div className="label">סה"כ שולם</div>
+          <div className="label">נכנס עד היום</div>
           <div className="value">{fmt(totalPaid)}</div>
         </div>
+        <div className="summary-card">
+          <div className="label">עתיד להיכנס</div>
+          <div className="value amount-upcoming">{fmt(totalUpcoming)}</div>
+        </div>
         <div className="summary-card summary-card--profit">
-          <div className="label">יתרה</div>
+          <div className="label">לא הוסדר</div>
           <div className="value">{fmt(balance)}</div>
         </div>
       </div>
@@ -121,31 +134,49 @@ export default function HairdresserDetailPage() {
             <th>פאה</th>
             <th>קטגוריה</th>
             <th>מחיר</th>
-            <th>שולם</th>
-            <th>יתרה</th>
+            <th>נכנס עד היום</th>
+            <th>עתיד להיכנס</th>
+            <th>לא הוסדר</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           {sales.map((s) => {
-            const paid = s.payments.reduce((a, p) => a + p.amount, 0);
-            const rem = s.totalPrice - paid;
+            const { received, upcoming, unsettled } = summarizePayments(s.payments, s.totalPrice);
+            const isExpanded = expandedSale === s._id;
             return (
-              <tr key={s._id}>
+              <Fragment key={s._id}>
+              <tr>
                 <td>{formatDate(s.date)}</td>
                 <td>{s.wig?.name ?? "-"}</td>
                 <td>{s.wig ? catLabel(s.wig.category) : "-"}</td>
                 <td>{fmt(s.totalPrice)}</td>
-                <td className={rem === 0 ? "balance-zero" : "balance-positive"}>{fmt(paid)}</td>
-                <td className={rem > 0 ? "balance-positive" : "balance-zero"}>{fmt(rem)}</td>
+                <td>{fmt(received)}</td>
+                <td className="amount-upcoming">{fmt(upcoming)}</td>
+                <td className={unsettled > 0 ? "balance-positive" : "balance-zero"}>{fmt(unsettled)}</td>
                 <td style={{ display: "flex", gap: "0.5rem" }}>
-                  <button className="link-btn" onClick={() => setPaymentSale(s)}>+ תשלום</button>
+                  {unsettled > 0 && <button className="link-btn" onClick={() => setPaymentSale(s)}>הוסף תשלום</button>}
+                  <button className="link-btn" onClick={() => setExpandedSale(isExpanded ? null : s._id)}>
+                    {isExpanded ? "הסתר תשלומים" : "הצג תשלומים"}
+                  </button>
                   <button className="link-btn link-btn-danger" onClick={() => handleDeleteSale(s._id)}>מחיקה</button>
                 </td>
               </tr>
+              {isExpanded && (
+                <tr className="payments-row">
+                  <td colSpan={8}>
+                    <PaymentsTable
+                      payments={s.payments}
+                      onPatch={(index, patch) => hairdressersApi.updatePayment(hairdresser._id, s._id, index, patch)}
+                      onDone={load}
+                    />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
-          {sales.length === 0 && <tr><td colSpan={7}>אין עדיין מכירות</td></tr>}
+          {sales.length === 0 && <tr><td colSpan={8}>אין עדיין מכירות</td></tr>}
         </tbody>
       </table>
 
@@ -168,10 +199,11 @@ export default function HairdresserDetailPage() {
 
       {paymentSale && id && (
         <AddPaymentModal
-          hairdresserId={id}
-          sale={paymentSale}
+          name={paymentSale.wig?.name ?? ""}
+          due={summarizePayments(paymentSale.payments, paymentSale.totalPrice).unsettled}
+          onSubmit={(payments) => hairdressersApi.addPayment(id, paymentSale._id, payments)}
           onClose={() => setPaymentSale(null)}
-          onSaved={() => { setPaymentSale(null); load(); }}
+          onDone={() => { setPaymentSale(null); load(); }}
         />
       )}
 
@@ -230,8 +262,8 @@ function AddSaleModal({ hairdresserId, wigs, onClose, onSaved }: {
 }) {
   const [wigId, setWigId] = useState("");
   const [price, setPrice] = useState<number | "">("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [paymentAmount, setPaymentAmount] = useState<number | "">("");
+  const [date, setDate] = useState(todayKey());
+  const [paymentLines, setPaymentLines] = useState(() => [newPaymentLine()]);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -251,9 +283,7 @@ function AddSaleModal({ hairdresserId, wigs, onClose, onSaved }: {
         wigId,
         totalPrice: Number(price),
         date,
-        payment: paymentAmount !== "" && Number(paymentAmount) > 0
-          ? { amount: Number(paymentAmount) }
-          : undefined,
+        payments: toPaymentInputs(paymentLines, Number(price)),
         note: note || undefined,
       });
       onSaved();
@@ -284,10 +314,10 @@ function AddSaleModal({ hairdresserId, wigs, onClose, onSaved }: {
           מחיר
           <input type="number" value={price} onChange={e => setPrice(e.target.value === "" ? "" : Number(e.target.value))} required />
         </label>
-        <label>
-          תשלום ראשוני (אופציונלי)
-          <input type="number" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value === "" ? "" : Number(e.target.value))} />
-        </label>
+        <fieldset className="payment-section">
+          <legend>תשלום (אפשר גם אחר כך)</legend>
+          <PaymentFields lines={paymentLines} onChange={(lines) => { setPaymentLines(lines); setError(""); }} due={price === "" ? null : Number(price)} />
+        </fieldset>
         <label>הערה<textarea value={note} onChange={e => setNote(e.target.value)} /></label>
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
@@ -296,39 +326,3 @@ function AddSaleModal({ hairdresserId, wigs, onClose, onSaved }: {
   );
 }
 
-function AddPaymentModal({ hairdresserId, sale, onClose, onSaved }: {
-  hairdresserId: string; sale: HairdresserSale; onClose: () => void; onSaved: () => void;
-}) {
-  const [amount, setAmount] = useState<number | "">("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      await hairdressersApi.addPayment(hairdresserId, sale._id, { amount: Number(amount), date });
-      onSaved();
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
-    finally { setSaving(false); }
-  };
-
-  return (
-    <Modal title={`הוספת תשלום — ${sale.wig?.name ?? ""}`} onClose={onClose}>
-      <form onSubmit={handleSubmit} className="form">
-        <label>
-          סכום
-          <input type="number" value={amount} onChange={e => setAmount(e.target.value === "" ? "" : Number(e.target.value))} required />
-        </label>
-        <label>
-          תאריך
-          <input type="date" value={date} onChange={e => { setDate(e.target.value); e.target.blur(); }} required />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
-      </form>
-    </Modal>
-  );
-}

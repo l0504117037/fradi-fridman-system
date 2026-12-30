@@ -2,12 +2,7 @@ import mongoose, { Schema, Document, Types } from "mongoose";
 import { IProduct } from "./Product";
 import { IWig } from "./Wig";
 import { IService } from "./Service";
-
-// תשלום בודד (לרכישה או לשירות)
-export interface IPayment {
-  amount: number;
-  date: Date;
-}
+import { IPayment, PaymentSchema } from "./Payment";
 
 // רכישת מוצר או פאה
 export interface IPurchase {
@@ -39,17 +34,9 @@ export interface ICustomer extends Document {
   services: Types.DocumentArray<IServiceRecord>;
 }
 
-const PaymentSchema: Schema = new Schema(
-  {
-    amount: { type: Number, required: true },
-    date: { type: Date, default: Date.now },
-  },
-  { _id: false }
-);
-
 const PurchaseSchema: Schema = new Schema({
   itemType: { type: String, enum: ["Product", "Wig"], required: true },
-  item: { type: Schema.Types.ObjectId, required: true, refPath: "itemType" },
+  item: { type: Schema.Types.ObjectId, required: true, refPath: "purchases.itemType" },
   totalPrice: { type: Number, required: true },
   payments: [PaymentSchema],
   date: { type: Date, default: Date.now },

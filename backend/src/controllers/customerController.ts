@@ -1,5 +1,5 @@
 import { isManager } from "../middleware/auth";
-import { hasPayments } from "../utils/payments";
+import { buildPayments, buildPaymentsToAdd, hasPayments, patchPayment, summarizePayments } from "../utils/payments";
 import { Request, Response } from "express";
 import Customer from "../models/Customer";
 import Product from "../models/Product";
@@ -85,11 +85,11 @@ export const deleteCustomer = async (req: Request, res: Response) => {
 // =====================================================
 
 // POST /api/customers/:customerId/purchase
-// body: { itemType: "Product" | "Wig", itemId, totalPrice?, date?, payment?: { amount, date? } }
+// body: { itemType: "Product" | "Wig", itemId, totalPrice?, date?, payments?: [{ method, amount, date?, installments?, rows? }] }
 export const addPurchase = async (req: Request, res: Response) => {
   try {
     const { customerId } = req.params;
-    const { itemType, itemId, totalPrice, date, payment } = req.body;
+    const { itemType, itemId, totalPrice, date } = req.body;
 
     if (itemType !== "Product" && itemType !== "Wig") {
       return res.status(400).json({ error: "itemType must be 'Product' or 'Wig'" });
@@ -111,14 +111,7 @@ export const addPurchase = async (req: Request, res: Response) => {
       itemType,
       item: item._id,
       totalPrice: totalPrice ?? item.price,
-      payments: payment
-        ? [
-            {
-              amount: payment.amount,
-              date: payment.date ? new Date(payment.date) : purchaseDate,
-            },
-          ]
-        : [],
+      payments: buildPayments(req.body, totalPrice ?? item.price, purchaseDate),
       date: purchaseDate,
       warrantyEnd: addMonths(purchaseDate, item.warrantyTime),
     } as any);
@@ -145,11 +138,10 @@ export const getPurchases = async (req: Request, res: Response) => {
 };
 
 // POST /api/customers/:customerId/purchases/:purchaseId/payments
-// body: { amount, date? }
+// body: { payments: [{ method, amount, date?, installments?, rows? }] }
 export const addPurchasePayment = async (req: Request, res: Response) => {
   try {
     const { customerId, purchaseId } = req.params;
-    const { amount, date } = req.body;
 
     const customer = await Customer.findById(customerId);
     if (!customer) return res.status(404).json({ error: "Customer not found" });
@@ -157,15 +149,39 @@ export const addPurchasePayment = async (req: Request, res: Response) => {
     const purchase = customer.purchases.id(purchaseId);
     if (!purchase) return res.status(404).json({ error: "Purchase not found" });
 
-    purchase.payments.push({
-      amount,
-      date: date ? new Date(date) : new Date(),
-    });
+    purchase.payments.push(...buildPaymentsToAdd(req.body, purchase.totalPrice, purchase.payments));
 
     await customer.save();
     await customer.populate("purchases.item");
 
     res.status(201).json({ purchase: customer.purchases.id(purchaseId) });
+  } catch (err: unknown) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+};
+
+// PATCH /api/customers/:customerId/purchases/:purchaseId/payments/:index
+// PATCH /api/customers/:customerId/services/:serviceRecordId/payments/:index
+// body: { expected: { amount, date }, amount?, date?, method?, chequeNumber?, returned? }
+export const updatePayment = async (req: Request, res: Response) => {
+  try {
+    const { customerId, purchaseId, serviceRecordId, index } = req.params;
+
+    const customer = await Customer.findById(customerId);
+    if (!customer) return res.status(404).json({ error: "Customer not found" });
+
+    if (purchaseId) {
+      const purchase = customer.purchases.id(purchaseId);
+      if (!purchase) return res.status(404).json({ error: "Purchase not found" });
+      patchPayment(purchase.payments, Number(index), req.body, purchase.totalPrice);
+    } else {
+      const record = customer.services.id(serviceRecordId);
+      if (!record) return res.status(404).json({ error: "Service record not found" });
+      patchPayment(record.payments, Number(index), req.body, record.price);
+    }
+
+    await customer.save();
+    res.json({ message: "התשלום עודכן" });
   } catch (err: unknown) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
@@ -208,11 +224,11 @@ export const deletePurchase = async (req: Request, res: Response) => {
 // =====================================================
 
 // POST /api/customers/:customerId/services
-// body: { serviceId, price?, date?, note?, payment?: { amount, date? } }
+// body: { serviceId, price?, date?, note?, payments?: [{ method, amount, date?, installments?, rows? }] }
 export const addService = async (req: Request, res: Response) => {
   try {
     const { customerId } = req.params;
-    const { serviceId, price, date, note, payment } = req.body;
+    const { serviceId, price, date, note } = req.body;
 
     const customer = await Customer.findById(customerId);
     if (!customer) return res.status(404).json({ error: "Customer not found" });
@@ -225,14 +241,7 @@ export const addService = async (req: Request, res: Response) => {
     customer.services.push({
       service: service._id,
       price: price ?? service.price,
-      payments: payment
-        ? [
-            {
-              amount: payment.amount,
-              date: payment.date ? new Date(payment.date) : serviceDate,
-            },
-          ]
-        : [],
+      payments: buildPayments(req.body, price ?? service.price, serviceDate),
       date: serviceDate,
       note,
     } as any);
@@ -247,11 +256,10 @@ export const addService = async (req: Request, res: Response) => {
 };
 
 // POST /api/customers/:customerId/services/:serviceRecordId/payments
-// body: { amount, date? }
+// body: { payments: [{ method, amount, date?, installments?, rows? }] }
 export const addServicePayment = async (req: Request, res: Response) => {
   try {
     const { customerId, serviceRecordId } = req.params;
-    const { amount, date } = req.body;
 
     const customer = await Customer.findById(customerId);
     if (!customer) return res.status(404).json({ error: "Customer not found" });
@@ -259,10 +267,7 @@ export const addServicePayment = async (req: Request, res: Response) => {
     const record = customer.services.id(serviceRecordId);
     if (!record) return res.status(404).json({ error: "Service record not found" });
 
-    record.payments.push({
-      amount,
-      date: date ? new Date(date) : new Date(),
-    });
+    record.payments.push(...buildPaymentsToAdd(req.body, record.price, record.payments));
 
     await customer.save();
     await customer.populate("services.service");
@@ -314,15 +319,16 @@ export const getCustomerHistory = async (req: Request, res: Response) => {
     if (!customer) return res.status(404).json({ error: "Customer not found" });
 
     const purchases = customer.purchases.map((p) => {
-      const paid = p.payments.reduce((sum, pay) => sum + pay.amount, 0);
+      const { received, upcoming, unsettled } = summarizePayments(p.payments, p.totalPrice);
       return {
         kind: "purchase" as const,
         _id: p._id,
         itemType: p.itemType,
         item: p.item,
         totalPrice: p.totalPrice,
-        paid,
-        balance: p.totalPrice - paid,
+        paid: received,
+        upcoming,
+        balance: unsettled,
         payments: p.payments,
         date: p.date,
         warrantyEnd: p.warrantyEnd,
@@ -330,14 +336,15 @@ export const getCustomerHistory = async (req: Request, res: Response) => {
     });
 
     const services = customer.services.map((s) => {
-      const paid = s.payments.reduce((sum, pay) => sum + pay.amount, 0);
+      const { received, upcoming, unsettled } = summarizePayments(s.payments, s.price);
       return {
         kind: "service" as const,
         _id: s._id,
         service: s.service,
         price: s.price,
-        paid,
-        balance: s.price - paid,
+        paid: received,
+        upcoming,
+        balance: unsettled,
         payments: s.payments,
         date: s.date,
         note: s.note,

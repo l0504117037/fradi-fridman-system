@@ -9,6 +9,7 @@ import {
   addPurchase,
   getPurchases,
   addPurchasePayment,
+  updatePayment,
   deletePurchase,
   addService,
   addServicePayment,
@@ -33,11 +34,13 @@ router.delete("/:id", managerOnly, deleteCustomer);
 // רכישות (מוצרים / פאות)
 router.post("/:customerId/purchase", managerOnly, addPurchase);
 router.post("/:customerId/purchases/:purchaseId/payments", managerOnly, addPurchasePayment);
+router.patch("/:customerId/purchases/:purchaseId/payments/:index", managerOnly, updatePayment);
 router.delete("/:customerId/purchases/:purchaseId", managerOnly, deletePurchase);
 
 // שירותים שבוצעו
 router.post("/:customerId/services", managerOnly, addService);
 router.post("/:customerId/services/:serviceRecordId/payments", managerOnly, addServicePayment);
+router.patch("/:customerId/services/:serviceRecordId/payments/:index", managerOnly, updatePayment);
 router.delete("/:customerId/services/:serviceRecordId", managerOnly, deleteServiceRecord);
 
 export default router;

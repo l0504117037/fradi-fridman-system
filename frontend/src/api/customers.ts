@@ -1,5 +1,5 @@
 import { api } from "./client";
-import { Customer, CustomerHistory } from "./types";
+import { Customer, CustomerHistory, PaymentInput, PaymentPatch } from "./types";
 
 export const customersApi = {
   list: (params?: { search?: string }) => {
@@ -21,12 +21,15 @@ export const customersApi = {
       itemId: string;
       totalPrice?: number;
       date?: string;
-      payment?: { amount: number; date?: string };
+      payments?: PaymentInput[];
     }
   ) => api.post(`/customers/${customerId}/purchase`, data),
 
-  addPurchasePayment: (customerId: string, purchaseId: string, data: { amount: number; date?: string }) =>
-    api.post(`/customers/${customerId}/purchases/${purchaseId}/payments`, data),
+  addPurchasePayment: (customerId: string, purchaseId: string, payments: PaymentInput[]) =>
+    api.post(`/customers/${customerId}/purchases/${purchaseId}/payments`, { payments }),
+
+  updatePurchasePayment: (customerId: string, purchaseId: string, index: number, patch: PaymentPatch) =>
+    api.patch(`/customers/${customerId}/purchases/${purchaseId}/payments/${index}`, patch),
 
   deletePurchase: (customerId: string, purchaseId: string) =>
     api.delete<{ message: string }>(`/customers/${customerId}/purchases/${purchaseId}`),
@@ -38,12 +41,15 @@ export const customersApi = {
       price?: number;
       date?: string;
       note?: string;
-      payment?: { amount: number; date?: string };
+      payments?: PaymentInput[];
     }
   ) => api.post(`/customers/${customerId}/services`, data),
 
-  addServicePayment: (customerId: string, serviceRecordId: string, data: { amount: number; date?: string }) =>
-    api.post(`/customers/${customerId}/services/${serviceRecordId}/payments`, data),
+  addServicePayment: (customerId: string, serviceRecordId: string, payments: PaymentInput[]) =>
+    api.post(`/customers/${customerId}/services/${serviceRecordId}/payments`, { payments }),
+
+  updateServicePayment: (customerId: string, serviceRecordId: string, index: number, patch: PaymentPatch) =>
+    api.patch(`/customers/${customerId}/services/${serviceRecordId}/payments/${index}`, patch),
 
   deleteServiceRecord: (customerId: string, serviceRecordId: string) =>
     api.delete<{ message: string }>(`/customers/${customerId}/services/${serviceRecordId}`),

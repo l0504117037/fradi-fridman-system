@@ -8,6 +8,7 @@ import {
   deleteHairdresser,
   addSale,
   addPayment,
+  updatePayment,
   deleteSale,
 } from "../controllers/hairdresserController";
 
@@ -22,6 +23,7 @@ router.delete("/:id",     deleteHairdresser);
 
 router.post("/:id/sales",                   addSale);
 router.post("/:id/sales/:saleId/payments",  addPayment);
+router.patch("/:id/sales/:saleId/payments/:index", updatePayment);
 router.delete("/:id/sales/:saleId",         deleteSale);
 
 export default router;

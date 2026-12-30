@@ -4,7 +4,9 @@ import { productsApi } from "../api/products";
 import { wigsApi } from "../api/wigs";
 import { servicesApi } from "../api/services";
 import { ActionKind, Appointment, Customer, Product, ServiceItem, UpdateAppointmentInput, Wig } from "../api/types";
+import { newPaymentLine, toPaymentInputs } from "../utils/payments";
 import Modal from "./Modal";
+import PaymentFields from "./PaymentFields";
 
 interface AppointmentActionModalProps {
   // אם יש רשימת לקוחות - יוצג בחירת לקוחה (לדוגמה: מהלוח שנה)
@@ -48,7 +50,7 @@ export default function AppointmentActionModal({
   const [itemId, setItemId] = useState(appointment?.refItemId ?? "");
   const [price, setPrice] = useState<number | "">(appointment?.actionPrice ?? "");
   const [note, setNote] = useState(appointment?.note ?? "");
-  const [paymentAmount, setPaymentAmount] = useState<number | "">("");
+  const [paymentLines, setPaymentLines] = useState(() => [newPaymentLine()]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // האם המשתמשת שינתה את פרטי הפעולה (סוג/פריט/שירות/מחיר) במצב עדכון
@@ -111,8 +113,7 @@ export default function AppointmentActionModal({
 
         await appointmentsApi.update(appointment._id, payload);
       } else {
-        const payment =
-          paymentAmount !== "" && Number(paymentAmount) > 0 ? { amount: Number(paymentAmount) } : undefined;
+        const payments = toPaymentInputs(paymentLines, price === "" ? null : Number(price));
 
         await appointmentsApi.create({
           customer: customerId,
@@ -125,7 +126,7 @@ export default function AppointmentActionModal({
           totalPrice: actionType === "purchase" ? (price === "" ? undefined : Number(price)) : undefined,
           serviceId: actionType === "service" ? itemId : undefined,
           price: actionType === "service" ? (price === "" ? undefined : Number(price)) : undefined,
-          payment,
+          payments,
         });
       }
       onDone();
@@ -244,14 +245,10 @@ export default function AppointmentActionModal({
         </label>
 
         {!isEdit && (
-          <label>
-            תשלום ראשוני (אופציונלי)
-            <input
-              type="number"
-              value={paymentAmount}
-              onChange={(e) => setPaymentAmount(e.target.value === "" ? "" : Number(e.target.value))}
-            />
-          </label>
+          <fieldset className="payment-section">
+            <legend>תשלום (אפשר גם אחר כך)</legend>
+            <PaymentFields lines={paymentLines} onChange={(lines) => { setPaymentLines(lines); setError(""); }} due={price === "" ? null : Number(price)} />
+          </fieldset>
         )}
 
         {error && <p className="error">{error}</p>}
