@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import EmployeeMonthly from "../models/EmployeeMonthly";
 import Employee from "../models/Employee";
+import { hasPayments } from "../utils/payments";
 import { calcSalary, round2, splitHours } from "../utils/salary";
 
 
@@ -122,7 +123,10 @@ export const updateEmployeeMonthly = async (req: Request, res: Response) => {
     }
 
     // עדכון salaryPaid אם נשלח
-    if (salaryPaid !== undefined) record.salaryPaid = salaryPaid;
+    if (salaryPaid !== undefined) {
+      if (hasPayments(record)) return res.status(409).json({ error: "יש תשלומים רשומים. יש לתקן אותם ברשימת התשלומים" });
+      record.salaryPaid = salaryPaid;
+    }
 
     await record.save();
     res.json(record);
@@ -138,6 +142,8 @@ export const updateEmployeeMonthly = async (req: Request, res: Response) => {
 // Delete monthly record
 export const deleteEmployeeMonthly = async (req: Request, res: Response) => {
   try {
+    const record = await EmployeeMonthly.findById(req.params.id);
+    if (record && hasPayments(record)) return res.status(409).json({ error: "אי אפשר למחוק חודש שכבר שולם עליו" });
     const deleted = await EmployeeMonthly.findByIdAndDelete(req.params.id);
     if (!deleted) {
       return res.status(404).json({ error: "Monthly record not found" });
@@ -177,6 +183,8 @@ export const getEmployeeMonthlyByEmployee = async (
         ...splitHours(m),
         salaryDue: m.salaryDue,
         salaryPaid: m.salaryPaid,
+        payments: m.payments,
+        fromClock: m.fromClock,
       })),
     });
   } catch (err) {

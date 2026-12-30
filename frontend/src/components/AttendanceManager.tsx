@@ -1,13 +1,17 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { attendanceApi } from "../api/attendance";
 import { AttendanceEntry, AttendanceMonth, AttendanceSummary, WorkType } from "../api/types";
+import { Link } from "react-router-dom";
 import {
-  formatDateKey, formatHoursAmount, formatIsraelTime, formatMonthLabel, getCurrentMonthKey, shiftMonthKey,
+  formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime, formatMonthLabel, getCurrentMonthKey, shiftMonthKey,
 } from "../utils/date";
+import { money } from "../utils/payments";
+import AttendanceDays from "./AttendanceDays";
+import HoursRangeForm from "./HoursRangeForm";
 import Modal from "./Modal";
+import PaySalaryModal from "./PaySalaryModal";
 
 const WORK_LABELS: Record<WorkType, string> = { studio: "סטודיו", handwork: "עבודות יד" };
-const money = (n: number) => `₪${n.toLocaleString("he-IL")}`;
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function AttendanceManager() {
@@ -17,7 +21,9 @@ export default function AttendanceManager() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<AttendanceEntry | "new" | null>(null);
   const [deleting, setDeleting] = useState<AttendanceEntry | null>(null);
-  const [applying, setApplying] = useState<AttendanceSummary | null>(null);
+  const [day, setDay] = useState<{ employee: string; date: string } | null>(null);
+  const [paying, setPaying] = useState<AttendanceSummary | null>(null);
+  const [exporting, setExporting] = useState<AttendanceSummary | null>(null);
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -39,12 +45,13 @@ export default function AttendanceManager() {
   const closeAndReload = () => {
     setEditing(null);
     setDeleting(null);
-    setApplying(null);
+    setPaying(null);
     load();
   };
 
   const nameOf = (id: string) => data?.summaries.find((s) => s.employee === id)?.name ?? "עובדת שנמחקה";
   const entries = data?.entries.filter((e) => !employee || e.employee === employee) ?? [];
+  const dayEntries = day ? data?.entries.filter((e) => e.employee === day.employee && e.date === day.date) ?? [] : [];
   const summaries = data?.summaries.filter((s) => !employee || s.employee === employee) ?? [];
 
   return (
@@ -86,66 +93,70 @@ export default function AttendanceManager() {
             <table>
               <thead>
                 <tr>
-                  <th>עובדת</th><th>שעות סטודיו</th><th>שעות עבודות יד</th><th>שכר מחושב</th><th>רשום בשכר</th><th></th>
+                  <th>עובדת</th><th>שעות סטודיו</th><th>שעות עבודות יד</th><th>מגיע לה</th><th>שולם</th><th>נשאר לשלם</th><th></th>
                 </tr>
               </thead>
               <tbody>
                 {summaries.map((s) => (
                   <tr key={s.employee}>
                     <td>
-                      {s.name}
+                      <Link className="link-btn" to={`/employees/${s.employee}`}>{s.name}</Link>
                       {s.missingHandworkRate && <div className="error">לא הוגדר שכר לעבודות יד</div>}
                     </td>
                     <td>{formatHoursAmount(s.studioHours)}</td>
                     <td>{formatHoursAmount(s.handworkHours)}</td>
-                    <td>{money(s.salary)}</td>
-                    <td>{s.recorded ? money(s.recorded.salaryDue) : "—"}</td>
+                    <td>{money(s.due)}</td>
+                    <td>{money(s.paid)}</td>
                     <td>
-                      {s.studioHours + s.handworkHours > 0 && (
-                        <button className="link-btn" onClick={() => setApplying(s)}>העברה לשכר החודשי</button>
-                      )}
+                      {s.remaining > 0 ? <strong className="amount-remaining">{money(s.remaining)}</strong>
+                        : s.remaining < 0 ? <span className="amount-upcoming">שולם {money(-s.remaining)} יותר</span>
+                        : s.due > 0 ? <span className="tag-paid">שולם</span> : "—"}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        {s.remaining > 0 && <button className="btn" onClick={() => setPaying(s)}>תשלום</button>}
+                        <button className="link-btn" onClick={() => setExporting(s)}>אקסל</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
-                {summaries.length === 0 && <tr><td colSpan={6}>אין עדיין עובדות</td></tr>}
+                {summaries.length === 0 && <tr><td colSpan={7}>אין עדיין עובדות</td></tr>}
               </tbody>
             </table>
           </div>
 
           <div className="summary-section">
             <h2>פירוט</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>עובדת</th><th>תאריך</th><th>כניסה</th><th>יציאה</th><th>שעות</th><th>סוג עבודה</th><th>הערה</th><th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e._id}>
-                    <td>{nameOf(e.employee)}</td>
-                    <td>{formatDateKey(e.date)}</td>
-                    <td>{e.clockIn ? formatIsraelTime(e.clockIn) : "—"}</td>
-                    <td>
-                      {e.clockOut ? formatIsraelTime(e.clockOut)
-                        : e.isOpen && e.date < data.today ? <span className="tag-missing">חסרה יציאה</span>
-                        : e.isOpen ? "בעבודה" : "—"}
-                    </td>
-                    <td>{e.isOpen ? "—" : formatHoursAmount(e.hours)}</td>
-                    <td>{WORK_LABELS[e.workType]}</td>
-                    <td>{e.note}{e.source === "manual" && <span className="muted"> (נוסף ידנית)</span>}</td>
-                    <td>
-                      <div className="row-actions">
-                        <button className="link-btn" onClick={() => setEditing(e)}>עריכה</button>
-                        <button className="link-btn link-btn-danger" onClick={() => setDeleting(e)}>מחיקה</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {entries.length === 0 && <tr><td colSpan={8}>אין רישומים בחודש הזה</td></tr>}
-              </tbody>
-            </table>
+            <AttendanceDays entries={entries} today={data.today} nameOf={employee ? undefined : nameOf} onEdit={setDay} />
           </div>
+
+          {day && dayEntries.length > 0 && !editing && !deleting && (
+            <Modal
+              title={`${nameOf(day.employee)} – ${formatDateKey(day.date)}, ${formatHebrewDate(new Date(`${day.date}T12:00:00`))}`}
+              onClose={() => setDay(null)}
+            >
+              <table>
+                <thead><tr><th>כניסה</th><th>יציאה</th><th>שעות</th><th>סוג עבודה</th><th>הערה</th><th></th></tr></thead>
+                <tbody>
+                  {dayEntries.map((e) => (
+                    <tr key={e._id}>
+                      <td>{e.clockIn ? formatIsraelTime(e.clockIn) : "—"}</td>
+                      <td>{e.clockOut ? formatIsraelTime(e.clockOut) : "—"}</td>
+                      <td>{e.isOpen ? "—" : formatHoursAmount(e.hours)}</td>
+                      <td>{WORK_LABELS[e.workType]}</td>
+                      <td>{e.note}{e.source === "manual" && <span className="muted"> (נוסף ידנית)</span>}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button className="link-btn" onClick={() => setEditing(e)}>עריכה</button>
+                          <button className="link-btn link-btn-danger" onClick={() => setDeleting(e)}>מחיקה</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Modal>
+          )}
 
           {editing && (
             <EntryModal
@@ -170,44 +181,23 @@ export default function AttendanceManager() {
             </ConfirmModal>
           )}
 
-          {applying && (
-            <ConfirmModal
-              title={`העברה לשכר – ${applying.name}, ${formatMonthLabel(month)}`}
-              confirmLabel="העברה לשכר"
-              onClose={() => setApplying(null)}
-              onConfirm={() => attendanceApi.applyToMonthly(applying.employee, month)}
-              onDone={closeAndReload}
-            >
-              <table>
-                <thead><tr><th></th><th>רשום היום</th><th>אחרי ההעברה</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td>שעות סטודיו</td>
-                    <td>{applying.recorded ? formatHoursAmount(applying.recorded.studioHours) : "—"}</td>
-                    <td>{formatHoursAmount(applying.studioHours)}</td>
-                  </tr>
-                  <tr>
-                    <td>שעות עבודות יד</td>
-                    <td>{applying.recorded ? formatHoursAmount(applying.recorded.handworkHours) : "—"}</td>
-                    <td>{formatHoursAmount(applying.handworkHours)}</td>
-                  </tr>
-                  <tr>
-                    <td>שכר לתשלום</td>
-                    <td>{applying.recorded ? money(applying.recorded.salaryDue) : "—"}</td>
-                    <td>{money(applying.salary)}</td>
-                  </tr>
-                </tbody>
-              </table>
-              {applying.recorded && (
-                <p>השעות הרשומות היום יוחלפו. הסכום ששולם ({money(applying.recorded.salaryPaid)}) לא ישתנה.</p>
-              )}
-              {applying.openCount > 0 && (
-                <p className="error">יש {applying.openCount} רישומים בלי יציאה. הם לא נכללים בחישוב.</p>
-              )}
-              {applying.missingHandworkRate && (
-                <p className="error">לא הוגדר שכר לעבודות יד, ולכן השעות האלה מחושבות כ-₪0.</p>
-              )}
-            </ConfirmModal>
+          {paying && (
+            <PaySalaryModal
+              summary={paying} month={month} onClose={() => setPaying(null)} onDone={closeAndReload}
+              onPay={(payments) => attendanceApi.pay(paying.employee, month, payments)}
+            />
+          )}
+
+          {exporting && (
+            <Modal title={`קובץ אקסל – ${exporting.name}`} onClose={() => setExporting(null)}>
+              <HoursRangeForm
+                defaultMonth={month}
+                submitLabel="הורדת הקובץ"
+                busyLabel="מכין..."
+                onSubmit={(from, to) => attendanceApi.exportHours(exporting.employee, exporting.name, from, to)}
+                onDone={() => setExporting(null)}
+              />
+            </Modal>
           )}
         </>
       )}

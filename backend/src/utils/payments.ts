@@ -85,7 +85,7 @@ const expand = (input: PaymentInput): IPayment[] => {
   }));
 };
 
-const activeSum = (payments: IPayment[]): number =>
+export const activeSum = (payments: IPayment[]): number =>
   round2(payments.reduce((s, p) => s + (p.returned ? 0 : p.amount), 0));
 
 // הופך את מה שנשלח מהטופס לשורות תשלום, וזורק שגיאה אם משהו לא תקין.

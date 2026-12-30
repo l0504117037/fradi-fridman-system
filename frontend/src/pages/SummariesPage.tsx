@@ -4,7 +4,7 @@ import { reportsApi } from "../api/reports";
 import { PeriodSummary, YearlySummaryResponse } from "../api/types";
 import MethodsTable from "../components/MethodsTable";
 import { formatMonthLabel, GREGORIAN_MONTH_NAMES, SHORT_MONTH_NAMES } from "../utils/date";
-import { money, todayKey } from "../utils/payments";
+import { money, round2, todayKey } from "../utils/payments";
 
 const EMPTY: PeriodSummary = {
   incomeCommitted: 0,
@@ -53,9 +53,9 @@ function AmountTable({ title, rows }: { title: string; rows: Row[] }) {
 // הפירוט המלא של חודש או של שנה
 function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "year" }) {
   const t = kind === "month"
-    ? { made: "נכנס החודש", previousCard: "מתוכו מחודשים קודמים", sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
+    ? { made: "נכנס החודש", physical: "פיזית מהחודש", previousCard: "מחודשים קודמים", sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
         expected: "עוד צפוי להיכנס החודש", status: "מה קורה עם המכירות של החודש" }
-    : { made: "נכנס השנה", previousCard: "מתוכו משנים קודמות", sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
+    : { made: "נכנס השנה", physical: "פיזית מהשנה", previousCard: "משנים קודמות", sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
         expected: "עוד צפוי להיכנס השנה", status: "מה קורה עם המכירות של השנה" };
   const { receivedFrom, salesStatus } = data;
   const byType = (type: "income" | "expense", className: string): Row[] =>
@@ -69,13 +69,14 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
           <div className="value">{money(data.incomeCommitted)}</div>
         </div>
         <div className="summary-card summary-card--income">
-          <div className="label">כמה נכנס פיזית</div>
-          <div className="value">{money(data.incomeReceived)}</div>
+          <div className="label">{t.physical}</div>
+          <div className="value">{money(round2(receivedFrom.current + receivedFrom.advance))}</div>
+          {receivedFrom.advance > 0 && <div className="card-note">כולל מקדמות {money(receivedFrom.advance)}</div>}
           {data.expected > 0 && <div className="card-note">ועוד צפוי {money(data.expected)}</div>}
         </div>
         <div className="summary-card summary-card--previous">
           <div className="label">{t.previousCard}</div>
-          <div className="value">{money(data.receivedFrom.previous)}</div>
+          <div className="value">{money(receivedFrom.previous)}</div>
         </div>
         <div className="summary-card summary-card--expense">
           <div className="label">הוצאות</div>
@@ -83,8 +84,9 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
           {data.expectedExpenses > 0 && <div className="card-note">תשלומים עתידיים: {money(data.expectedExpenses)}</div>}
         </div>
         <div className="summary-card summary-card--profit">
-          <div className="label">רווח (לפי מה שנכנס)</div>
+          <div className="label">רווח לאחר הוצאות</div>
           <div className="value">{money(data.profit)}</div>
+          <div className="card-note">פיזית + קודמות − הוצאות</div>
         </div>
       </div>
 
@@ -216,7 +218,7 @@ export default function SummariesPage() {
                   {(m.incomeCommitted > 0 || m.month <= currentMonth) && (
                     <div className="month-cell-made">החודש {money(m.incomeCommitted)}</div>
                   )}
-                  {m.month <= currentMonth && <div className="month-cell-income">פיזית {money(m.incomeReceived)}</div>}
+                  {m.month <= currentMonth && <div className="month-cell-income">נכנס פיזית {money(m.incomeReceived)}</div>}
                   {m.expected > 0 && <div className="month-cell-expected">צפוי להיכנס {money(m.expected)}</div>}
                   {m.expenses > 0 && <div className="month-cell-expenses">הוצאות {money(m.expenses)}</div>}
                   {m.expectedExpenses > 0 && <div className="month-cell-expected">תשלומים עתידיים {money(m.expectedExpenses)}</div>}

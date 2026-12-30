@@ -299,6 +299,8 @@ export interface EmployeeMonthly {
   handworkHours: number;
   salaryDue: number;
   salaryPaid: number;
+  payments?: Payment[];
+  fromClock?: boolean; // השעות נלקחו משעון הנוכחות
 }
 
 // שעון נוכחות
@@ -332,6 +334,7 @@ export interface ClockStatus {
   today: string;
   openSince: string | null;
   totalHours: number;
+  email: string | null; // כתובת מוסתרת חלקית, או null אם לא רשומה
   entries: AttendanceEntry[];
 }
 
@@ -340,10 +343,12 @@ export interface AttendanceSummary {
   name: string;
   studioHours: number;
   handworkHours: number;
-  salary: number;
+  due: number; // מגיע לה
+  paid: number;
+  remaining: number;
   openCount: number;
   missingHandworkRate: boolean;
-  recorded: { studioHours: number; handworkHours: number; salaryDue: number; salaryPaid: number } | null;
+  replacedHours: number | null; // שעות שהוקלדו בכרטיס ויוחלפו בשעות מהשעון
 }
 
 export interface AttendanceMonth {

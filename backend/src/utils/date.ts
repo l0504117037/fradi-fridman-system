@@ -39,3 +39,34 @@ export const israelTimeToDate = (dateKey: string, time: string): Date => {
   const guess = asUtc - offsetAt(asUtc);
   return new Date(asUtc - offsetAt(guess));
 };
+
+// שעה לפי שעון ישראל: HH:MM
+export const israelTime = (date: Date): string => {
+  const p = israelParts(date);
+  return `${p.hour}:${p.minute}`;
+};
+
+// אותיות: 15 -> ט"ו, 787 -> תשפ"ז
+const HEBREW_LETTERS: [number, string][] = [
+  [400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"],
+  [30, "ל"], [20, "כ"], [10, "י"], [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"],
+];
+const hebrewNumeral = (n: number): string => {
+  let letters = "";
+  let rest = n;
+  // 15 ו-16 נכתבים ט"ו ו-ט"ז, גם בסוף מספר גדול
+  const tail = rest % 100 === 15 ? "טו" : rest % 100 === 16 ? "טז" : "";
+  if (tail) rest -= rest % 100;
+  for (const [value, letter] of HEBREW_LETTERS) while (rest >= value) { letters += letter; rest -= value; }
+  letters += tail;
+  return letters.length === 1 ? `${letters}'` : `${letters.slice(0, -1)}"${letters.slice(-1)}`;
+};
+
+// תאריך עברי ליום לועזי (YYYY-MM-DD), לדוגמה: כ' טבת תשפ"ז
+export const hebrewDate = (dateKey: string): string => {
+  const date = new Date(`${dateKey}T00:00:00Z`);
+  const parts = new Intl.DateTimeFormat("he-IL-u-ca-hebrew", { day: "numeric", year: "numeric", timeZone: "UTC" }).formatToParts(date);
+  const number = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const month = new Intl.DateTimeFormat("he-IL-u-ca-hebrew", { month: "long", timeZone: "UTC" }).format(date);
+  return `${hebrewNumeral(number("day"))} ${month} ${hebrewNumeral(number("year") % 1000)}`;
+};

@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document } from "mongoose";
 import { IEmployee } from "./Employee";
+import { IPayment, PaymentSchema } from "./Payment";
 
 export interface IEmployeeMonthly extends Document {
   employee: IEmployee["_id"];
@@ -8,7 +9,9 @@ export interface IEmployeeMonthly extends Document {
   studioHours?: number; // חסר ברשומות ישנות - אז הכל סטודיו
   handworkHours?: number;
   salaryDue: number;
-  salaryPaid: number;
+  salaryPaid: number; // סך כל מה ששולם, כולל סכומים ישנים בלי פירוט
+  payments: IPayment[];
+  fromClock?: boolean; // השעות נלקחות משעון הנוכחות
 }
 
 const EmployeeMonthlySchema: Schema = new Schema(
@@ -24,6 +27,8 @@ const EmployeeMonthlySchema: Schema = new Schema(
     handworkHours: { type: Number, min: 0 },
     salaryDue: { type: Number, required: true },
     salaryPaid: { type: Number, required: true },
+    payments: [PaymentSchema],
+    fromClock: { type: Boolean },
   },
   { timestamps: true }
 );

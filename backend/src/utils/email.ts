@@ -1,14 +1,38 @@
 import nodemailer from "nodemailer";
+import { XLSX_TYPE } from "./xlsx";
+
+const port = Number(process.env.SMTP_PORT) || 587;
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT) || 587,
-  secure: false,
+  port,
+  secure: port === 465,
+  connectionTimeout: 15_000,
+  greetingTimeout: 15_000,
+  socketTimeout: 30_000,
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
 });
+
+// האם הוגדרה תיבה שממנה שולחים
+export const isEmailConfigured = (): boolean =>
+  Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+
+export async function sendHoursReport(toEmail: string, name: string, period: string, file: Buffer): Promise<void> {
+  await transporter.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to: toEmail,
+    subject: `דוח שעות – ${period}`,
+    text: `שלום ${name},\n\nמצורף דוח השעות שלך לתאריכים ${period}.\n`,
+    attachments: [{
+      filename: "hours.xlsx",
+      content: file,
+      contentType: XLSX_TYPE,
+    }],
+  });
+}
 
 export async function sendResetCode(toEmail: string, code: string): Promise<void> {
   await transporter.sendMail({

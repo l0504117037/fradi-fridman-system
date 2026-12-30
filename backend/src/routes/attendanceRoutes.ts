@@ -8,7 +8,10 @@ import {
   createAttendance,
   updateAttendance,
   deleteAttendance,
-  applyToMonthly,
+  emailHours,
+  exportHours,
+  payEmployee,
+  updateSalaryPayment,
 } from "../controllers/attendanceController";
 
 const router = Router();
@@ -17,12 +20,15 @@ const router = Router();
 router.post("/clock/status", clockStatus);
 router.post("/clock/in", clockIn);
 router.post("/clock/out", clockOut);
+router.post("/clock/email", emailHours);
 
 // צפייה ותיקון - מנהלת בלבד
 router.use(requireRole("manager"));
 router.get("/", listAttendance);
 router.post("/", createAttendance);
-router.post("/apply-to-monthly", applyToMonthly);
+router.get("/export", exportHours);
+router.post("/pay", payEmployee);
+router.patch("/pay/:id/payments/:index", updateSalaryPayment);
 router.put("/:id", updateAttendance);
 router.delete("/:id", deleteAttendance);
 

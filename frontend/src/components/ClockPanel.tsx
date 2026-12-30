@@ -2,10 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { CheckCircleOutlined, LoginOutlined, LogoutOutlined } from "@ant-design/icons";
 import { attendanceApi } from "../api/attendance";
 import { ClockStatus } from "../api/types";
-import { formatDateKey, formatHoursAmount, formatIsraelTime } from "../utils/date";
+import { formatHebrewDate, formatIsraelTime } from "../utils/date";
+import AttendanceDays from "./AttendanceDays";
+import HoursRangeForm from "./HoursRangeForm";
 
 // אחרי כמה זמן המסך מתנקה, כדי שהבאה בתור לא תראה נתונים של קודמתה
 const CLEAR_AFTER_MS = 20_000;
+// בזמן בחירת תאריכים לשליחה במייל משאירים יותר זמן
+const CLEAR_MAILING_MS = 120_000;
 // כמה זמן מוצג האישור אחרי החתמה. בזמן הזה כבר אפשר להקיש את הקוד הבא
 const CONFIRM_MS = 6_000;
 
@@ -14,6 +18,7 @@ export default function ClockPanel() {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<ClockStatus | null>(null);
   const [confirmation, setConfirmation] = useState<{ name: string; text: string } | null>(null);
+  const [mailing, setMailing] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,15 +29,16 @@ export default function ClockPanel() {
 
   const clear = () => {
     setStatus(null);
+    setMailing(false);
     setCode("");
     setError("");
   };
 
   useEffect(() => {
     if (!status) return;
-    const timer = setTimeout(clear, CLEAR_AFTER_MS);
+    const timer = setTimeout(clear, mailing ? CLEAR_MAILING_MS : CLEAR_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [status]);
+  }, [status, mailing]);
 
   useEffect(() => {
     if (!confirmation) return;
@@ -66,6 +72,13 @@ export default function ClockPanel() {
     run(attendanceApi.status);
   };
 
+  const sendEmail = async (from: string, to: string) => {
+    const { email } = await attendanceApi.emailHours(code, from, to);
+    const name = status?.name ?? "";
+    clear();
+    setConfirmation({ name, text: `השעות נשלחו למייל ${email}` });
+  };
+
   const inside = !!status?.openSince;
 
   return (
@@ -77,6 +90,7 @@ export default function ClockPanel() {
             timeZone: "Asia/Jerusalem", weekday: "long", day: "numeric", month: "long", year: "numeric",
           })}
         </div>
+        <div className="clock-date">{formatHebrewDate(now)}</div>
       </div>
 
       {confirmation && (
@@ -139,29 +153,24 @@ export default function ClockPanel() {
 
           <button className="link-btn" onClick={clear}>סיום</button>
 
-          <table className="clock-table">
-            <thead>
-              <tr><th>תאריך</th><th>כניסה</th><th>יציאה</th><th>שעות</th></tr>
-            </thead>
-            <tbody>
-              {status.entries.map((e) => (
-                <tr key={e._id}>
-                  <td>{formatDateKey(e.date)}</td>
-                  <td>{e.clockIn ? formatIsraelTime(e.clockIn) : "—"}</td>
-                  <td>
-                    {e.clockOut ? formatIsraelTime(e.clockOut)
-                      : e.isOpen && e.date < status.today ? <span className="tag-missing">חסרה יציאה</span>
-                      : "—"}
-                  </td>
-                  <td>{e.isOpen ? "—" : formatHoursAmount(e.hours)}</td>
-                </tr>
-              ))}
-              {status.entries.length === 0 && <tr><td colSpan={4}>אין עדיין רישומים החודש</td></tr>}
-            </tbody>
-            <tfoot>
-              <tr><th colSpan={3}>סה"כ החודש</th><th>{formatHoursAmount(status.totalHours)}</th></tr>
-            </tfoot>
-          </table>
+          {mailing ? (
+            <div className="clock-mail">
+              <p>הקובץ יישלח לכתובת שרשומה בכרטיס שלך: <bdi>{status.email}</bdi></p>
+              <HoursRangeForm
+                defaultMonth={status.today.slice(0, 7)}
+                submitLabel="שליחה למייל"
+                busyLabel="שולח..."
+                onSubmit={sendEmail}
+              />
+              <button className="link-btn" onClick={() => setMailing(false)}>ביטול</button>
+            </div>
+          ) : status.email ? (
+            <button className="btn btn-secondary" onClick={() => setMailing(true)}>שליחת השעות למייל</button>
+          ) : (
+            <p className="muted">כדי לקבל את השעות במייל, יש לבקש מהמנהלת לרשום כתובת מייל בכרטיס שלך</p>
+          )}
+
+          <AttendanceDays entries={status.entries} today={status.today} />
         </>
       )}
     </div>

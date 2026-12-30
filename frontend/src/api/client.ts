@@ -1,6 +1,6 @@
 const BASE_URL = "/api";
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function send(path: string, options?: RequestInit): Promise<Response> {
   const token = localStorage.getItem("auth_token");
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {
@@ -19,6 +19,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(body.error || `שגיאה בבקשה (${res.status})`);
   }
 
+  return res;
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await send(path, options);
   if (res.status === 204) return undefined as T;
   return res.json();
 }
@@ -32,4 +37,13 @@ export const api = {
   patch: <T>(path: string, data?: unknown) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(data ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  // הורדת קובץ למכשיר
+  download: async (path: string, filename: string) => {
+    const url = URL.createObjectURL(await (await send(path)).blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
 };

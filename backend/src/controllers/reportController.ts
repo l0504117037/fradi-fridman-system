@@ -8,7 +8,7 @@ import EmployeeMonthly from "../models/EmployeeMonthly";
 import { round2 } from "../utils/salary";
 import { israelDateKey } from "../utils/date";
 import { IPayment, PaymentMethod } from "../models/Payment";
-import { paymentDay, summarizePayments } from "../utils/payments";
+import { activeSum, paymentDay, summarizePayments } from "../utils/payments";
 import Expense from "../models/Expense";
 import { LineKind } from "../models/LineItem";
 import { recordDueExpenses } from "../utils/expenses";
@@ -223,7 +223,7 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
     // עובדות: שכר לתשלום vs ששולם לפי חודש
     const employeeMonthlyData = await EmployeeMonthly.find()
       .populate<{ employee: { firstName: string; lastName: string; hourlyRate: number } }>("employee")
-      .select("employee date hoursWorked salaryDue salaryPaid");
+      .select("employee date hoursWorked salaryDue salaryPaid payments");
     const employeesMap = new Map<string, MonthlySummaryEntry>();
     for (const em of employeeMonthlyData) {
       const emp = em.employee as any;
@@ -231,8 +231,10 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
       const entry = getEntry(employeesMap, monthKey(em.date), name, emp?.hourlyRate ?? 0);
       entry.quantity = round2(entry.quantity + em.hoursWorked);
       entry.totalPrice = round2(entry.totalPrice + em.salaryDue);
-      entry.received = round2(entry.received + em.salaryPaid);
+      // כל תשלום בחודש שבו שולם. סכומים ישנים בלי תאריך תשלום נספרים בחודש העבודה
+      entry.received = round2(entry.received + em.salaryPaid - activeSum(em.payments));
       entry.unsettled = round2(entry.unsettled + em.salaryDue - em.salaryPaid);
+      addPayments(employeesMap, name, emp?.hourlyRate ?? 0, em.payments, monthKey(em.date));
     }
 
     res.json({
@@ -373,7 +375,7 @@ export const getYearlySummary = async (_req: Request, res: Response) => {
       Customer.find().select("purchases services"),
       HairdresserSale.find(),
       Supplier.find().select("name transactions"),
-      EmployeeMonthly.find().select("date salaryPaid"),
+      EmployeeMonthly.find().select("date salaryPaid payments"),
       Expense.find({ skipped: { $ne: true } }).select("name payments"),
     ]);
 
@@ -410,8 +412,13 @@ export const getYearlySummary = async (_req: Request, res: Response) => {
     for (const e of fixedExpenses)
       for (const p of e.payments)
         if (!p.returned) expenses.push({ date: p.date, amount: p.amount, label: `הוצאות שוטפות - ${e.name}`, planned: true });
-    for (const em of employeeMonthly)
-      if (em.salaryPaid > 0) expenses.push({ date: em.date, amount: em.salaryPaid, label: "משכורות" });
+    for (const em of employeeMonthly) {
+      for (const p of em.payments)
+        if (!p.returned) expenses.push({ date: p.date, amount: p.amount, label: "משכורות", planned: true });
+      // סכומים ישנים בלי תאריך תשלום נספרים בחודש העבודה
+      const undocumented = round2(em.salaryPaid - activeSum(em.payments));
+      if (undocumented > 0) expenses.push({ date: em.date, amount: undocumented, label: "משכורות" });
+    }
 
     res.json({
       today: israelDateKey(),

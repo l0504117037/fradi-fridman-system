@@ -26,7 +26,7 @@ export const employeesApi = {
     date: string;
     studioHours: number;
     handworkHours: number;
-    salaryPaid: number;
+    salaryPaid?: number;
   }) => api.put<EmployeeMonthly>("/employees-monthly/update-by-employee", data),
   deleteMonthly: (id: string) => api.delete(`/employees-monthly/${id}`),
 };

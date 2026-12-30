@@ -1,10 +1,14 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { employeesApi } from "../api/employees";
 import { Employee, EmployeeMonthly } from "../api/types";
+import { attendanceApi } from "../api/attendance";
 import Modal from "../components/Modal";
+import PaymentsTable from "../components/PaymentsTable";
+import PaySalaryModal from "../components/PaySalaryModal";
 import ClockCodeField from "../components/ClockCodeField";
 import { formatHoursAmount, GREGORIAN_MONTH_NAMES } from "../utils/date";
+import { round2 } from "../utils/payments";
 
 const fmt = (n: number) => `₪${n.toLocaleString("he-IL")}`;
 
@@ -17,6 +21,8 @@ export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [monthly, setMonthly] = useState<EmployeeMonthly[]>([]);
+  const [paying, setPaying] = useState<EmployeeMonthly | null>(null);
+  const [openPayments, setOpenPayments] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
@@ -25,7 +31,7 @@ export default function EmployeeDetailPage() {
 
   const load = async () => {
     if (!id) return;
-    setLoading(true);
+    setLoading(!employee); // ברענון אחרי שמירה הדף נשאר במקום
     setError("");
     try {
       const [emp, monthlyRes] = await Promise.all([
@@ -53,9 +59,9 @@ export default function EmployeeDetailPage() {
     }
   };
 
-  const totalDue = monthly.reduce((s, r) => s + r.salaryDue, 0);
-  const totalPaid = monthly.reduce((s, r) => s + r.salaryPaid, 0);
-  const balance = totalDue - totalPaid;
+  const totalDue = round2(monthly.reduce((s, r) => s + r.salaryDue, 0));
+  const totalPaid = round2(monthly.reduce((s, r) => s + r.salaryPaid, 0));
+  const balance = round2(totalDue - totalPaid);
 
   if (loading) return <div className="page"><p>טוען...</p></div>;
   if (error) return <div className="page"><p className="error">{error}</p></div>;
@@ -116,8 +122,12 @@ export default function EmployeeDetailPage() {
           </tr>
         </thead>
         <tbody>
-          {monthly.map((r) => (
-            <tr key={r._id}>
+          {monthly.map((r) => {
+            const payments = r.payments ?? [];
+            const undocumented = round2(r.salaryPaid - payments.reduce((s, p) => s + (p.returned ? 0 : p.amount), 0));
+            return (
+            <Fragment key={r._id}>
+            <tr>
               <td>{formatMonth(r.date)}</td>
               <td>{formatHoursAmount(r.studioHours)}</td>
               <td>{formatHoursAmount(r.handworkHours)}</td>
@@ -125,27 +135,70 @@ export default function EmployeeDetailPage() {
               <td className={r.salaryPaid >= r.salaryDue ? "balance-zero" : "balance-positive"}>
                 {fmt(r.salaryPaid)}
               </td>
-              <td style={{ display: "flex", gap: "0.5rem" }}>
-                <button
+              <td>
+                <div className="row-actions">
+                {r.salaryDue > r.salaryPaid && (
+                  <button className="btn" onClick={() => setPaying(r)}>תשלום</button>
+                )}
+                {payments.length > 0 && (
+                  <button className="link-btn" onClick={() => setOpenPayments(openPayments === r._id ? null : r._id)}>
+                    {openPayments === r._id ? "סגירה" : "תשלומים"}
+                  </button>
+                )}
+                {r.fromClock ? <span className="muted">השעות מהשעון</span> : <button
                   className="link-btn"
                   onClick={() => { setEditingRecord(r); setShowMonthlyModal(true); }}
                 >
                   עריכה
-                </button>
-                <button
+                </button>}
+                {payments.length === 0 && <button
                   className="link-btn link-btn-danger"
                   onClick={() => handleDeleteRecord(r._id)}
                 >
                   מחיקה
-                </button>
+                </button>}
+                </div>
               </td>
             </tr>
-          ))}
+            {openPayments === r._id && (
+              <tr>
+                <td colSpan={6}>
+                  <PaymentsTable
+                    payments={payments} outgoing onDone={load}
+                    onPatch={(index, patch) => attendanceApi.updatePayment(r._id, index, patch)}
+                  />
+                  {undocumented > 0 && <p className="muted">ועוד {fmt(undocumented)} שנרשמו בלי תאריך ואופן תשלום</p>}
+                </td>
+              </tr>
+            )}
+            </Fragment>
+            );
+          })}
           {monthly.length === 0 && (
             <tr><td colSpan={6}>אין עדיין רשומות</td></tr>
           )}
         </tbody>
       </table>
+
+      {paying && (
+        <PaySalaryModal
+          month={paying.date.slice(0, 7)}
+          summary={{
+            name: `${employee.firstName} ${employee.lastName}`,
+            studioHours: paying.studioHours,
+            handworkHours: paying.handworkHours,
+            due: paying.salaryDue,
+            paid: paying.salaryPaid,
+            remaining: round2(paying.salaryDue - paying.salaryPaid),
+            openCount: 0,
+            missingHandworkRate: paying.handworkHours > 0 && !employee.handworkRate,
+            replacedHours: null,
+          }}
+          onPay={(payments) => attendanceApi.pay(employee._id, paying.date.slice(0, 7), payments, true)}
+          onClose={() => setPaying(null)}
+          onDone={() => { setPaying(null); load(); }}
+        />
+      )}
 
       {showEditModal && (
         <EditEmployeeModal
@@ -243,6 +296,8 @@ function MonthlyRecordModal({
     ? existing.date.slice(0, 7)
     : new Date().toISOString().slice(0, 7);
 
+  // כשיש תשלומים רשומים, מתקנים אותם ברשימת התשלומים
+  const hasPayments = !!existing?.payments?.length;
   const [month, setMonth] = useState(initMonth);
   const [studioHours, setStudioHours] = useState(existing ? String(existing.studioHours) : "");
   const [handworkHours, setHandworkHours] = useState(existing ? String(existing.handworkHours) : "0");
@@ -262,7 +317,7 @@ function MonthlyRecordModal({
           date,
           studioHours: Number(studioHours),
           handworkHours: Number(handworkHours),
-          salaryPaid: Number(salaryPaid),
+          salaryPaid: hasPayments ? undefined : Number(salaryPaid),
         });
       } else {
         await employeesApi.createMonthly({
@@ -316,7 +371,7 @@ function MonthlyRecordModal({
             required
           />
         </label>
-        <label>
+        {!hasPayments && <label>
           שכר ששולם (₪)
           <input
             type="number"
@@ -326,7 +381,7 @@ function MonthlyRecordModal({
             onChange={(e) => setSalaryPaid(e.target.value)}
             required
           />
-        </label>
+        </label>}
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
       </form>
