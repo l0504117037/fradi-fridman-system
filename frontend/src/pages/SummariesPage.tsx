@@ -76,7 +76,7 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
         <div className="summary-card summary-card--expense">
           <div className="label">הוצאות</div>
           <div className="value">{money(data.expenses)}</div>
-          {data.expectedExpenses > 0 && <div className="card-note">ועוד צפוי לרדת {money(data.expectedExpenses)}</div>}
+          {data.expectedExpenses > 0 && <div className="card-note">תשלומים עתידיים: {money(data.expectedExpenses)}</div>}
         </div>
         <div className="summary-card summary-card--profit">
           <div className="label">רווח (לפי מה שנכנס)</div>
@@ -106,7 +106,7 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
         <AmountTable title="פירוט הוצאות" rows={[
           ...byType("expense", "amount-remaining"),
           { label: 'סה"כ הוצאות', amount: data.expenses, total: true },
-          ...(data.expectedExpenses > 0 ? [{ label: "עוד צפוי לרדת", amount: data.expectedExpenses, className: "amount-upcoming" }] : []),
+          ...(data.expectedExpenses > 0 ? [{ label: "תשלומים עתידיים", amount: data.expectedExpenses, className: "amount-upcoming" }] : []),
         ]} />
       </div>
     </>
@@ -215,7 +215,7 @@ export default function SummariesPage() {
                   {m.month <= currentMonth && <div className="month-cell-income">פיזית {money(m.incomeReceived)}</div>}
                   {m.expected > 0 && <div className="month-cell-expected">צפוי להיכנס {money(m.expected)}</div>}
                   {m.expenses > 0 && <div className="month-cell-expenses">הוצאות {money(m.expenses)}</div>}
-                  {m.expectedExpenses > 0 && <div className="month-cell-expected">צפוי לרדת {money(m.expectedExpenses)}</div>}
+                  {m.expectedExpenses > 0 && <div className="month-cell-expected">תשלומים עתידיים {money(m.expectedExpenses)}</div>}
                 </>
               ) : (
                 <div className="month-cell-empty">-</div>

@@ -97,7 +97,7 @@ export default function SupplierDetailPage() {
           <div className="value">{money(summary.totalPaid)}</div>
         </div>
         <div className="summary-card">
-          <div className="label">תשלומים שעוד יירדו</div>
+          <div className="label">תשלומים עתידיים</div>
           <div className="value amount-upcoming">{money(summary.upcoming)}</div>
         </div>
         <div className="summary-card">

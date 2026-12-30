@@ -81,7 +81,7 @@ export default function ExpensesPage() {
           <div className="value">{money(paid)}</div>
         </div>
         <div className="summary-card">
-          <div className="label">עוד צפוי לרדת</div>
+          <div className="label">תשלומים עתידיים</div>
           <div className="value amount-upcoming">{money(upcoming)}</div>
         </div>
       </div>
