@@ -47,6 +47,21 @@ export const updateProduct = async (req: Request, res: Response) => {
   }
 };
 
+// הוספה למלאי, בלי לרשום הוצאה
+export const addStock = async (req: Request, res: Response) => {
+  try {
+    const { quantity } = req.body;
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return res.status(400).json({ error: "יש להזין כמה יחידות נוספו" });
+    }
+    const updated = await Product.findByIdAndUpdate(req.params.id, { $inc: { quantity } }, { new: true });
+    if (!updated) return res.status(404).json({ error: "המוצר לא נמצא" });
+    res.json(updated);
+  } catch (err) {
+    if (err instanceof Error) res.status(400).json({ error: err.message });
+  }
+};
+
 // Delete product
 export const deleteProduct = async (req: Request, res: Response) => {
   try {

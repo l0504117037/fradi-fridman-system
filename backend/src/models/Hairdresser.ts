@@ -3,7 +3,7 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface IHairdresser extends Document {
   firstName: string;
   lastName: string;
-  phone: string;
+  phone?: string;
   email?: string;
 }
 
@@ -11,7 +11,7 @@ const HairdresserSchema: Schema = new Schema(
   {
     firstName: { type: String, required: true },
     lastName:  { type: String, required: true },
-    phone:     { type: String, required: true },
+    phone:     { type: String },
     email:     { type: String },
   },
   { timestamps: true }

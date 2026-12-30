@@ -28,8 +28,8 @@ export interface IServiceRecord {
 export interface ICustomer extends Document {
   firstname: string;
   lastname: string;
-  phone: string;
-  mail: string;
+  phone?: string;
+  mail?: string;
   purchases: Types.DocumentArray<IPurchase>;
   services: Types.DocumentArray<IServiceRecord>;
 }
@@ -55,13 +55,16 @@ const CustomerSchema: Schema = new Schema(
   {
     firstname: { type: String, required: true },
     lastname: { type: String, required: true },
-    phone: { type: String, required: true },
-    mail: { type: String, required: true, unique: true },
+    phone: { type: String },
+    mail: { type: String },
     purchases: [PurchaseSchema],
     services: [ServiceRecordSchema],
   },
   { timestamps: true }
 );
+
+// מייל ייחודי, רק ללקוחות שיש להן מייל
+CustomerSchema.index({ mail: 1 }, { unique: true, partialFilterExpression: { mail: { $type: "string" } } });
 
 const Customer = mongoose.model<ICustomer>("Customer", CustomerSchema);
 

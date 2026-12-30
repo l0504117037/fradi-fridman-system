@@ -52,9 +52,9 @@ function AmountTable({ title, rows }: { title: string; rows: Row[] }) {
 // הפירוט המלא של חודש או של שנה
 function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "year" }) {
   const t = kind === "month"
-    ? { sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
+    ? { made: "נכנס החודש", sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
         expected: "עוד צפוי להיכנס החודש", status: "מה קורה עם המכירות של החודש" }
-    : { sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
+    : { made: "נכנס השנה", sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
         expected: "עוד צפוי להיכנס השנה", status: "מה קורה עם המכירות של השנה" };
   const { receivedFrom, salesStatus } = data;
   const byType = (type: "income" | "expense", className: string): Row[] =>
@@ -64,7 +64,7 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
     <>
       <div className="summary-cards">
         <div className="summary-card summary-card--made">
-          <div className="label">כמה עשיתי</div>
+          <div className="label">{t.made}</div>
           <div className="value">{money(data.incomeCommitted)}</div>
         </div>
         <div className="summary-card summary-card--income">
@@ -94,7 +94,7 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
           { label: "נכנס עד היום", amount: salesStatus.received, className: "amount-paid" },
           { label: "ייכנס בהמשך", amount: salesStatus.upcoming, className: "amount-upcoming" },
           { label: "לא הוסדר (חוב)", amount: salesStatus.unsettled, className: "amount-remaining" },
-          { label: 'סה"כ עשיתי', amount: data.incomeCommitted, total: true },
+          { label: `סה"כ ${t.made}`, amount: data.incomeCommitted, total: true },
         ]} />
         <div>
           <h3 className="summary-subtitle">לפי אופן תשלום</h3>
@@ -138,7 +138,7 @@ export default function SummariesPage() {
 
   const chartData = months.map((m, i) => ({
     name: SHORT_MONTH_NAMES[i],
-    "כמה עשיתי": m.incomeCommitted,
+    "נכנס החודש": m.incomeCommitted,
     "נכנס פיזית": m.incomeReceived,
     "עוד צפוי": m.expected,
     הוצאות: m.expenses,
@@ -159,7 +159,7 @@ export default function SummariesPage() {
         <span className="year-nav-label">{year}</span>
         <button className="nav-arrow" aria-label="שנה הבאה" onClick={() => handleYearChange(year + 1)}>◄</button>
         <div className="year-legend">
-          <span className="legend-dot legend-dot--made" /> כמה עשיתי
+          <span className="legend-dot legend-dot--made" /> נכנס החודש
           <span className="legend-dot legend-dot--income" /> נכנס פיזית
           <span className="legend-dot legend-dot--expected" /> עוד צפוי
           <span className="legend-dot legend-dot--expense" /> הוצאות
@@ -172,7 +172,7 @@ export default function SummariesPage() {
             <XAxis dataKey="name" tick={{ fontSize: 11 }} />
             <YAxis tickFormatter={fmtK} tick={{ fontSize: 11 }} width={48} />
             <Tooltip formatter={(val) => (typeof val === "number" ? money(val) : val)} />
-            <Bar dataKey="כמה עשיתי" fill="#8B3A5A" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="נכנס החודש" fill="#8B3A5A" radius={[3, 3, 0, 0]} />
             <Bar dataKey="נכנס פיזית" stackId="in" fill="#00b894" />
             <Bar dataKey="עוד צפוי" stackId="in" fill="#a3dccb" />
             <Bar dataKey="הוצאות" fill="#e17055" radius={[3, 3, 0, 0]} />
@@ -204,9 +204,9 @@ export default function SummariesPage() {
               {active ? (
                 <>
                   {(m.incomeCommitted > 0 || m.month <= currentMonth) && (
-                    <div className="month-cell-made">עשיתי {money(m.incomeCommitted)}</div>
+                    <div className="month-cell-made">החודש {money(m.incomeCommitted)}</div>
                   )}
-                  {m.month <= currentMonth && <div className="month-cell-income">נכנס {money(m.incomeReceived)}</div>}
+                  {m.month <= currentMonth && <div className="month-cell-income">פיזית {money(m.incomeReceived)}</div>}
                   {m.expected > 0 && <div className="month-cell-expected">צפוי {money(m.expected)}</div>}
                   {m.expenses > 0 && <div className="month-cell-expenses">הוצאות {money(m.expenses)}</div>}
                 </>

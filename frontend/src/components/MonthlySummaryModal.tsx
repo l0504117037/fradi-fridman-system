@@ -94,7 +94,7 @@ export default function MonthlySummaryModal({ title, entries, onClose, labels = 
           </div>
         </div>
         <div className="summary-card">
-          <div className="label">{isSales ? "כמה עשיתי" : labels.cards?.total ?? "הכנסות"}</div>
+          <div className="label">{isSales ? "נכנס החודש" : labels.cards?.total ?? "הכנסות"}</div>
           <div className="value">{money(round2(totalPrice))}</div>
         </div>
       </div>
