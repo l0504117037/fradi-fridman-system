@@ -14,7 +14,8 @@ export const methodLabel = (method?: PaymentMethod | "none"): string =>
 
 export const MAX_INSTALLMENTS = 36;
 
-export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+// ה-+ 0 הופך מינוס אפס לאפס רגיל
+export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100 + 0;
 export const money = (n: number): string => `₪${n.toLocaleString("he-IL")}`;
 export const todayKey = (): string => formatDateISO(new Date());
 
@@ -105,6 +106,35 @@ export const toPaymentInputs = (lines: PaymentLine[], due: number | null): Payme
     throw new Error("סכום התשלומים גבוה ממה שנשאר לשלם");
   }
   return inputs;
+};
+
+// הופך תשלומים קיימים בחזרה לטופס. תשלומים של אותה עסקה (1 מתוך 3, 2 מתוך 3...) חוזרים לשורה אחת
+export const toPaymentLines = (payments: Payment[]): PaymentLine[] => {
+  const groups: Payment[][] = [];
+  for (const p of payments) {
+    if ((p.installment ?? 1) > 1 && groups.length) groups[groups.length - 1].push(p);
+    else groups.push([p]);
+  }
+  return groups.map((group) => ({
+    ...newPaymentLine(),
+    method: group[0].method ?? "",
+    amount: round2(group.reduce((s, p) => s + p.amount, 0)),
+    date: group[0].date.slice(0, 10),
+    installments: group.length,
+    cheques: group[0].method === "cheque"
+      ? group.map((p) => ({ amount: p.amount, date: p.date.slice(0, 10), chequeNumber: p.chequeNumber ?? "" }))
+      : [],
+  }));
+};
+
+// איך שילמו, במשפט קצר: "אשראי (3 תשלומים), מזומן"
+export const describePayments = (payments: Payment[]): string => {
+  if (!payments.length) return "-";
+  const active = payments.filter((p) => !p.returned);
+  if (!active.length) return "התשלום לא עבר";
+  const parts = toPaymentLines(active)
+    .map((l) => methodLabel(l.method || "none") + (Number(l.installments) > 1 ? ` (${l.installments} ${l.method === "cheque" ? "צ'קים" : "תשלומים"})` : ""));
+  return Array.from(new Set(parts)).join(", ");
 };
 
 // ---- סיכום ----

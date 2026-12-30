@@ -10,6 +10,8 @@ import {
   addPayment,
   updatePayment,
   deleteSale,
+  addLoans,
+  returnLoan,
 } from "../controllers/hairdresserController";
 
 const router = Router();
@@ -25,5 +27,9 @@ router.post("/:id/sales",                   addSale);
 router.post("/:id/sales/:saleId/payments",  addPayment);
 router.patch("/:id/sales/:saleId/payments/:index", updatePayment);
 router.delete("/:id/sales/:saleId",         deleteSale);
+
+// פאות שנלקחו לניסיון
+router.post("/:id/loans",                 addLoans);
+router.post("/:id/loans/:loanId/return",  returnLoan);
 
 export default router;

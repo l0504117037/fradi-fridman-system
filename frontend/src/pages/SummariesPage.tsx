@@ -14,6 +14,7 @@ const EMPTY: PeriodSummary = {
   salesStatus: { received: 0, upcoming: 0, unsettled: 0 },
   methods: [],
   expenses: 0,
+  expectedExpenses: 0,
   profit: 0,
   categories: [],
 };
@@ -21,7 +22,7 @@ const EMPTY: PeriodSummary = {
 const fmtK = (n: number) => (Math.abs(n) >= 1000 ? `₪${Number((n / 1000).toFixed(1))}k` : `₪${n}`);
 
 const hasData = (p: PeriodSummary) =>
-  p.incomeCommitted > 0 || p.incomeReceived > 0 || p.expected > 0 || p.expenses > 0;
+  p.incomeCommitted > 0 || p.incomeReceived > 0 || p.expected > 0 || p.expenses > 0 || p.expectedExpenses > 0;
 
 interface Row {
   label: string;
@@ -75,6 +76,7 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
         <div className="summary-card summary-card--expense">
           <div className="label">הוצאות</div>
           <div className="value">{money(data.expenses)}</div>
+          {data.expectedExpenses > 0 && <div className="card-note">ועוד צפוי לרדת {money(data.expectedExpenses)}</div>}
         </div>
         <div className="summary-card summary-card--profit">
           <div className="label">רווח (לפי מה שנכנס)</div>
@@ -101,7 +103,11 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
           <MethodsTable methods={data.methods} />
         </div>
         <AmountTable title="פירוט מה שנכנס" rows={byType("income", "amount-paid")} />
-        <AmountTable title="פירוט הוצאות" rows={byType("expense", "amount-remaining")} />
+        <AmountTable title="פירוט הוצאות" rows={[
+          ...byType("expense", "amount-remaining"),
+          { label: 'סה"כ הוצאות', amount: data.expenses, total: true },
+          ...(data.expectedExpenses > 0 ? [{ label: "עוד צפוי לרדת", amount: data.expectedExpenses, className: "amount-upcoming" }] : []),
+        ]} />
       </div>
     </>
   );
@@ -207,8 +213,9 @@ export default function SummariesPage() {
                     <div className="month-cell-made">החודש {money(m.incomeCommitted)}</div>
                   )}
                   {m.month <= currentMonth && <div className="month-cell-income">פיזית {money(m.incomeReceived)}</div>}
-                  {m.expected > 0 && <div className="month-cell-expected">צפוי {money(m.expected)}</div>}
+                  {m.expected > 0 && <div className="month-cell-expected">צפוי להיכנס {money(m.expected)}</div>}
                   {m.expenses > 0 && <div className="month-cell-expenses">הוצאות {money(m.expenses)}</div>}
+                  {m.expectedExpenses > 0 && <div className="month-cell-expected">צפוי לרדת {money(m.expectedExpenses)}</div>}
                 </>
               ) : (
                 <div className="month-cell-empty">-</div>

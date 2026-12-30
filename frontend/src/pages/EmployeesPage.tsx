@@ -66,8 +66,8 @@ export default function EmployeesPage() {
           {employees.map((e) => (
             <tr key={e._id}>
               <td>{e.firstName} {e.lastName}</td>
-              <td>{e.phone}</td>
-              <td>{e.email}</td>
+              <td>{e.phone || "-"}</td>
+              <td>{e.email || "-"}</td>
               <td>₪{e.hourlyRate}</td>
               <td>₪{e.handworkRate ?? 0}</td>
               <td>
@@ -159,11 +159,11 @@ function EmployeeFormModal({
         </div>
         <label>
           טלפון
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
         </label>
         <label>
           מייל
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
           שכר לשעה – סטודיו (₪)

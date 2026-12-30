@@ -5,20 +5,23 @@ import Modal from "./Modal";
 
 interface PaymentsTableProps {
   payments: Payment[];
+  outgoing?: boolean; // כסף שיוצא ממני
   onPatch: (index: number, patch: PaymentPatch) => Promise<unknown>;
   onDone: () => void;
 }
 
 // רשימת התשלומים של קנייה אחת, עם תיקון וסימון "לא התקבל"
-export default function PaymentsTable({ payments, onPatch, onDone }: PaymentsTableProps) {
+export default function PaymentsTable({ payments, outgoing = false, onPatch, onDone }: PaymentsTableProps) {
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   if (payments.length === 0) return <span className="no-payments">אין עדיין תשלומים</span>;
 
+  const failedLabel = outgoing ? "לא עבר" : "לא התקבל";
+
   const toggleReturned = async (index: number) => {
     const p = payments[index];
-    if (!p.returned && !window.confirm(`לסמן שהתשלום של ${money(p.amount)} לא התקבל? הסכום יחזור לחוב. אפשר לבטל את הסימון.`)) return;
+    if (!p.returned && !window.confirm(`לסמן שהתשלום של ${money(p.amount)} ${failedLabel}? הסכום יחזור לחוב. אפשר לבטל את הסימון.`)) return;
     setError("");
     try {
       await onPatch(index, { expected: { amount: p.amount, date: p.date }, returned: !p.returned });
@@ -49,15 +52,15 @@ export default function PaymentsTable({ payments, onPatch, onDone }: PaymentsTab
                 {p.chequeNumber ? ` · מס' ${p.chequeNumber}` : ""}
               </td>
               <td>
-                {p.returned ? <span className="tag-expense">לא התקבל</span>
+                {p.returned ? <span className="tag-expense">{failedLabel}</span>
                   : isUpcoming(p) ? <span className="tag-upcoming">עתידי</span>
-                  : <span className="tag-income">נכנס</span>}
+                  : <span className="tag-income">{outgoing ? "שולם" : "נכנס"}</span>}
               </td>
               <td>
                 <div className="row-actions">
                   <button type="button" className="link-btn" onClick={() => setEditing(index)}>תיקון</button>
                   <button type="button" className="link-btn" onClick={() => toggleReturned(index)}>
-                    {p.returned ? "ביטול הסימון" : "לא התקבל"}
+                    {p.returned ? "ביטול הסימון" : failedLabel}
                   </button>
                 </div>
               </td>

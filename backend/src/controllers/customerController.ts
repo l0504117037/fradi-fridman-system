@@ -6,9 +6,12 @@ import Product from "../models/Product";
 import Wig from "../models/Wig";
 import Service from "../models/Service";
 import Appointment from "../models/Appointment";
+import { updateWithBlanks, withoutBlanks } from "../utils/contact";
 import { addMonths } from "../utils/date";
 
 export function getErrorMessage(err: unknown): string {
+  const dup = err as { code?: number; keyPattern?: Record<string, unknown> };
+  if (dup?.code === 11000 && dup.keyPattern?.mail) return "המייל כבר קיים אצל לקוחה אחרת";
   if (err instanceof Error) return err.message;
   return String(err);
 }
@@ -16,7 +19,7 @@ export function getErrorMessage(err: unknown): string {
 // Create
 export const createCustomer = async (req: Request, res: Response) => {
   try {
-    const customer = new Customer(req.body);
+    const customer = new Customer(withoutBlanks(req.body, ["phone", "mail"]));
     const saved = await customer.save();
     res.status(201).json(saved);
   } catch (err: unknown) {
@@ -57,7 +60,7 @@ export const getCustomer = async (req: Request, res: Response) => {
 // Update
 export const updateCustomer = async (req: Request, res: Response) => {
   try {
-    const updated = await Customer.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updated = await Customer.findByIdAndUpdate(req.params.id, updateWithBlanks(req.body, ["phone", "mail"]), { new: true });
     if (!updated) return res.status(404).json({ error: "Customer not found" });
     res.json(updated);
   } catch (err: unknown) {
@@ -107,11 +110,20 @@ export const addPurchase = async (req: Request, res: Response) => {
 
     const purchaseDate = date ? new Date(date) : new Date();
 
+    const payments = buildPayments(req.body, totalPrice ?? item.price, purchaseDate);
+
+    // הורדה מהמלאי, רק אם נשאר
+    const taken =
+      itemType === "Product"
+        ? await Product.findOneAndUpdate({ _id: item._id, quantity: { $gt: 0 } }, { $inc: { quantity: -1 } })
+        : await Wig.findOneAndUpdate({ _id: item._id, quantity: { $gt: 0 } }, { $inc: { quantity: -1 } });
+    if (!taken) return res.status(400).json({ error: "אין במלאי" });
+
     customer.purchases.push({
       itemType,
       item: item._id,
       totalPrice: totalPrice ?? item.price,
-      payments: buildPayments(req.body, totalPrice ?? item.price, purchaseDate),
+      payments,
       date: purchaseDate,
       warrantyEnd: addMonths(purchaseDate, item.warrantyTime),
     } as any);

@@ -56,8 +56,8 @@ export default function CustomersPage() {
             <tr key={c._id}>
               <td>{c.firstname}</td>
               <td>{c.lastname}</td>
-              <td>{c.phone}</td>
-              <td>{c.mail}</td>
+              <td>{c.phone || "-"}</td>
+              <td>{c.mail || "-"}</td>
               <td>
                 <Link to={`/customers/${c._id}`}>כרטיס לקוחה</Link>
               </td>
@@ -119,11 +119,11 @@ function NewCustomerModal({ onClose, onCreated }: { onClose: () => void; onCreat
         </label>
         <label>
           טלפון
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
         </label>
         <label>
           מייל
-          <input type="email" value={mail} onChange={(e) => setMail(e.target.value)} required />
+          <input type="email" value={mail} onChange={(e) => setMail(e.target.value)} />
         </label>
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>

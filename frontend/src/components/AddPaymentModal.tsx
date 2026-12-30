@@ -8,12 +8,14 @@ import PaymentFields from "./PaymentFields";
 export default function AddPaymentModal({
   name,
   due,
+  outgoing,
   onSubmit,
   onClose,
   onDone,
 }: {
   name: string;
   due: number;
+  outgoing?: boolean;
   onSubmit: (payments: PaymentInput[]) => Promise<unknown>;
   onClose: () => void;
   onDone: () => void;
@@ -41,7 +43,7 @@ export default function AddPaymentModal({
   return (
     <Modal title={`הוספת תשלום — ${name} (נשאר להסדיר ${money(due)})`} onClose={onClose}>
       <form onSubmit={handleSubmit} className="form">
-        <PaymentFields lines={lines} onChange={(next) => { setLines(next); setError(""); }} due={due} />
+        <PaymentFields lines={lines} onChange={(next) => { setLines(next); setError(""); }} due={due} outgoing={outgoing} />
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>
       </form>

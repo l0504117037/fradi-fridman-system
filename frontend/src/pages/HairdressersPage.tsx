@@ -4,6 +4,7 @@ import { hairdressersApi } from "../api/hairdressers";
 import { reportsApi } from "../api/reports";
 import { Hairdresser, MonthlySummaryReport } from "../api/types";
 import Modal from "../components/Modal";
+import { money } from "../utils/payments";
 import MonthlySummaryModal from "../components/MonthlySummaryModal";
 
 export default function HairdressersPage() {
@@ -60,7 +61,8 @@ export default function HairdressersPage() {
           <tr>
             <th>שם מלא</th>
             <th>טלפון</th>
-            <th>מייל</th>
+            <th>פאות אצלה</th>
+            <th>לא הוסדר</th>
             <th></th>
           </tr>
         </thead>
@@ -68,8 +70,9 @@ export default function HairdressersPage() {
           {hairdressers.map((h) => (
             <tr key={h._id}>
               <td>{h.firstName} {h.lastName}</td>
-              <td>{h.phone}</td>
-              <td>{h.email || "-"}</td>
+              <td>{h.phone || "-"}</td>
+              <td>{h.heldCount ?? 0}</td>
+              <td className={(h.balance ?? 0) > 0 ? "balance-positive" : "balance-zero"}>{money(h.balance ?? 0)}</td>
               <td>
                 <Link to={`/hairdressers/${h._id}`} className="link-btn">
                   כרטיס פאנית
@@ -78,7 +81,7 @@ export default function HairdressersPage() {
             </tr>
           ))}
           {hairdressers.length === 0 && !loading && (
-            <tr><td colSpan={4}>אין עדיין פאניות</td></tr>
+            <tr><td colSpan={5}>אין עדיין פאניות</td></tr>
           )}
         </tbody>
       </table>
@@ -95,8 +98,8 @@ export default function HairdressersPage() {
           title="סיכום חודשי - פאניות"
           entries={monthlySummary.hairdressersByCategory}
           onClose={() => setMonthlySummary(null)}
-          labels={{ itemName: "פאנית — קטגוריה", unitPrice: null, quantity: "כמות פאות", totalPrice: "סה\"כ", paid: "שולם", remaining: "יתרה",
-            cards: { quantity: "פאות שנקנו", paid: "שולם", remaining: "יתרה", total: "סה\"כ" } }}
+          labels={{ itemName: "פאנית — סוג", unitPrice: null, quantity: "כמות", totalPrice: "סה\"כ", paid: "שולם", remaining: "יתרה",
+            cards: { quantity: "פריטים שנמכרו", paid: "שולם", remaining: "יתרה", total: "סה\"כ" } }}
         />
       )}
     </div>
@@ -125,9 +128,9 @@ function HairdresserFormModal({
     setError("");
     try {
       if (existing) {
-        await hairdressersApi.update(existing._id, { firstName, lastName, phone, email: email || undefined });
+        await hairdressersApi.update(existing._id, { firstName, lastName, phone, email });
       } else {
-        await hairdressersApi.create({ firstName, lastName, phone, email: email || undefined });
+        await hairdressersApi.create({ firstName, lastName, phone, email });
       }
       onSaved();
     } catch (err) {
@@ -144,7 +147,7 @@ function HairdresserFormModal({
           <label>שם פרטי<input value={firstName} onChange={e => setFirstName(e.target.value)} required /></label>
           <label>שם משפחה<input value={lastName} onChange={e => setLastName(e.target.value)} required /></label>
         </div>
-        <label>טלפון<input value={phone} onChange={e => setPhone(e.target.value)} required /></label>
+        <label>טלפון<input value={phone} onChange={e => setPhone(e.target.value)} /></label>
         <label>מייל<input type="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={saving}>{saving ? "שומר..." : "שמירה"}</button>

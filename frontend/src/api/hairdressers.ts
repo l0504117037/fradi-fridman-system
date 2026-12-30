@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { ReturnLineInput } from "./suppliers";
 import { Hairdresser, HairdresserDetail, HairdresserSale, PaymentInput, PaymentPatch } from "./types";
 
 export const hairdressersApi = {
@@ -15,7 +16,7 @@ export const hairdressersApi = {
 
   addSale: (
     id: string,
-    data: { wigId: string; totalPrice: number; date?: string; payments?: PaymentInput[]; note?: string }
+    data: { items: (ReturnLineInput & { loanId?: string })[]; date: string; payments?: PaymentInput[]; note?: string }
   ) => api.post<HairdresserSale>(`/hairdressers/${id}/sales`, data),
 
   addPayment: (id: string, saleId: string, payments: PaymentInput[]) =>
@@ -23,6 +24,11 @@ export const hairdressersApi = {
 
   updatePayment: (id: string, saleId: string, index: number, patch: PaymentPatch) =>
     api.patch(`/hairdressers/${id}/sales/${saleId}/payments/${index}`, patch),
+
+  addLoans: (id: string, data: { items: { wigId: string; price: number }[]; date: string }) =>
+    api.post(`/hairdressers/${id}/loans`, data),
+  returnLoan: (id: string, loanId: string, date: string) =>
+    api.post(`/hairdressers/${id}/loans/${loanId}/return`, { date }),
 
   deleteSale: (id: string, saleId: string) =>
     api.delete(`/hairdressers/${id}/sales/${saleId}`),

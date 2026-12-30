@@ -5,6 +5,7 @@ import { CustomerHistory, HistoryItem, Product, Wig } from "../api/types";
 import AddPaymentModal from "../components/AddPaymentModal";
 import PaymentsTable from "../components/PaymentsTable";
 import { money, todayKey } from "../utils/payments";
+import { wigTitle } from "../utils/lines";
 import AppointmentActionModal from "../components/AppointmentActionModal";
 
 export default function CustomerDetailPage() {
@@ -85,7 +86,7 @@ export default function CustomerDetailPage() {
         </button>
       </div>
       <p>
-        טלפון: {customer.phone} | מייל: {customer.mail}
+        טלפון: {customer.phone || "-"} | מייל: {customer.mail || "-"}
       </p>
 
       <table>
@@ -202,7 +203,7 @@ function itemName(item: HistoryItem): string {
   if (item.kind === "purchase") {
     const it = item.item as (Product & { name?: string }) | (Wig & { type?: string }) | undefined;
     if (!it) return "-";
-    return item.itemType === "Wig" ? (it as Wig).name : (it as Product).type;
+    return item.itemType === "Wig" ? wigTitle(it as Wig) : (it as Product).type;
   }
   return item.service?.name ?? "-";
 }

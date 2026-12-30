@@ -9,11 +9,12 @@ const numberOrEmpty = (value: string): number | "" => (value === "" ? "" : Numbe
 interface PaymentFieldsProps {
   lines: PaymentLine[];
   onChange: (lines: PaymentLine[]) => void;
+  outgoing?: boolean; // כסף שיוצא ממני, ולא נכנס
   due: number | null; // כמה נשאר לשלם. null = עוד לא ידוע
 }
 
 // בחירת אופן תשלום, כולל חלוקה לתשלומים ושילוב של כמה אמצעים
-export default function PaymentFields({ lines, onChange, due }: PaymentFieldsProps) {
+export default function PaymentFields({ lines, onChange, due, outgoing = false }: PaymentFieldsProps) {
   const left = due === null ? null : round2(due - linesTotal(lines));
 
   const update = (id: number, patch: Partial<PaymentLine>, refill = true) =>
@@ -79,7 +80,7 @@ export default function PaymentFields({ lines, onChange, due }: PaymentFieldsPro
                 </label>
               )}
               <label>
-                {canSplit && count > 1 ? "תאריך התשלום הראשון" : "תאריך כניסת הכסף"}
+                {canSplit && count > 1 ? "תאריך התשלום הראשון" : outgoing ? "תאריך התשלום" : "תאריך כניסת הכסף"}
                 <input type="date" value={line.date} onChange={(e) => update(line.id, { date: e.target.value })} />
               </label>
             </div>

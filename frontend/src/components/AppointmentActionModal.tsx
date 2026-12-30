@@ -5,6 +5,7 @@ import { wigsApi } from "../api/wigs";
 import { servicesApi } from "../api/services";
 import { ActionKind, Appointment, Customer, Product, ServiceItem, UpdateAppointmentInput, Wig } from "../api/types";
 import { newPaymentLine, toPaymentInputs } from "../utils/payments";
+import { categoryLabel, wigTitle } from "../utils/lines";
 import Modal from "./Modal";
 import PaymentFields from "./PaymentFields";
 
@@ -62,7 +63,9 @@ export default function AppointmentActionModal({
     servicesApi.list().then(setServices).catch(() => {});
   }, []);
 
-  const items: Array<Product | Wig> = actionSelection === "Wig" ? wigs : products;
+  // פאות שכבר לא אצלי לא מוצגות, חוץ מהפאה של התור עצמו
+  const items: Array<Product | Wig> =
+    actionSelection === "Wig" ? wigs.filter((w) => w.quantity > 0 || w._id === appointment?.refItemId) : products;
 
   const handleItemChange = (id: string) => {
     setItemId(id);
@@ -217,11 +220,11 @@ export default function AppointmentActionModal({
                   </option>
                 ))
               : items.map((i) => (
-                  <option key={i._id} value={i._id} disabled={i.quantity <= 0}>
+                  <option key={i._id} value={i._id} disabled={i.quantity <= 0 && i._id !== appointment?.refItemId}>
                     {actionSelection === "Wig"
-                      ? `${(i as Wig).name} (${(i as Wig).category === "boutique" ? "בוטיק" : "סטנדרט"})`
+                      ? `${wigTitle(i as Wig)} (${categoryLabel((i as Wig).category)})`
                       : (i as Product).type} - {i.price}₪
-                    {i.quantity <= 0 ? " (אין במלאי)" : ` (${i.quantity} במלאי)`}
+                    {actionSelection === "Wig" ? "" : i.quantity <= 0 ? " (אין במלאי)" : ` (${i.quantity} במלאי)`}
                   </option>
                 ))}
           </select>

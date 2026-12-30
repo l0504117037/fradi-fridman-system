@@ -49,24 +49,86 @@ export interface Wig {
   color?: string;
   size?: string;
   price: number;
-  quantity: number;
+  cost?: number;
+  quantity: number; // 1 = אצלי, 0 = לא אצלי
   warrantyTime: number;
-  supplier?: Supplier | string;
+  supplier?: Pick<Supplier, "_id" | "name"> | string;
   category: "boutique" | "standard";
+  // רק למנהלת
+  location?: "studio" | "hairdresser" | "sold" | "supplier";
+  holder?: { _id: string; name: string };
+}
+
+export interface WigInput {
+  code?: string;
+  name: string;
+  color?: string;
+  size?: string;
+  price: number;
+  cost?: number;
+  warrantyTime: number;
+  supplier?: string;
+  category: "boutique" | "standard";
+}
+
+// שורה בקנייה מספק או במכירה לפאנית
+export type LineKind = "Wig" | "Product" | "hair" | "skin" | "other";
+
+export interface LineItem {
+  kind: LineKind;
+  refs: string[];
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  loan?: string;
+}
+
+export interface Expense {
+  _id: string;
+  name: string;
+  amount: number;
+  date: string;
+  note?: string;
+  payments: Payment[];
+  recurring?: string;
+  skipped?: boolean;
+}
+
+export interface RecurringExpense {
+  _id: string;
+  name: string;
+  amount: number;
+  everyMonths: number;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string;
+  method: PaymentMethod;
 }
 
 export interface Hairdresser {
   _id: string;
   firstName: string;
   lastName: string;
-  phone: string;
+  phone?: string;
   email?: string;
+  // רק ברשימה
+  heldCount?: number;
+  balance?: number;
+}
+
+export interface HairdresserLoan {
+  _id: string;
+  wig: Wig | null;
+  price: number;
+  takenAt: string;
+  status: "out" | "sold" | "returned";
+  closedAt?: string;
 }
 
 export interface HairdresserSale {
   _id: string;
   hairdresser: string;
-  wig: Wig;
+  wig?: Wig; // רק במכירות ישנות
+  items: LineItem[];
   totalPrice: number;
   date: string;
   payments: Payment[];
@@ -76,6 +138,7 @@ export interface HairdresserSale {
 export interface HairdresserDetail {
   hairdresser: Hairdresser;
   sales: HairdresserSale[];
+  loans: HairdresserLoan[];
 }
 
 export interface ServiceItem {
@@ -87,9 +150,11 @@ export interface ServiceItem {
 }
 
 export interface SupplierTransaction {
-  _id?: string;
+  _id: string;
   type: "purchase" | "return" | "payment";
   amount: number;
+  items: LineItem[]; // ריק בתנועות ישנות
+  payments: Payment[];
   date: string;
   note?: string;
 }
@@ -98,6 +163,7 @@ export interface SupplierSummary {
   totalPurchased: number;
   totalReturned: number;
   totalPaid: number;
+  upcoming: number;
   balance: number;
 }
 
@@ -116,8 +182,8 @@ export interface Customer {
   _id: string;
   firstname: string;
   lastname: string;
-  phone: string;
-  mail: string;
+  phone?: string;
+  mail?: string;
 }
 
 export interface HistoryItem {
@@ -202,6 +268,7 @@ export interface PeriodSummary {
   salesStatus: { received: number; upcoming: number; unsettled: number };
   methods: MethodAmount[];
   expenses: number;
+  expectedExpenses: number;
   profit: number;
   categories: CategoryAmount[];
 }
@@ -216,8 +283,8 @@ export interface Employee {
   _id: string;
   firstName: string;
   lastName: string;
-  phone: string;
-  email: string;
+  phone?: string;
+  email?: string;
   hourlyRate: number; // שכר לשעה - סטודיו
   handworkRate?: number; // שכר לשעה - עבודות יד
   clockCode?: string;

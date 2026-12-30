@@ -1101,3 +1101,15 @@ tr:hover td {
   .clock-table { width: 100%; }
   .login-form { width: min(320px, calc(100vw - 2rem)); padding: 1.75rem; }
 }
+
+/* סינון, ושורות של קנייה / מכירה */
+.filter-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.filter-btn { border: 1px solid #ddd0bd; background: #fff; color: #555; border-radius: 18px; padding: 6px 14px; min-height: 36px; font-family: inherit; font-size: 0.88rem; cursor: pointer; }
+.filter-btn--active { background: var(--rose); border-color: var(--rose); color: #fff; font-weight: 600; }
+.line-item { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.line-item + .line-item { border-top: 1px dashed #ddd0bd; padding-top: 0.75rem; margin-top: 0.75rem; }
+.line-item .form-row label { min-width: 0; }
+.line-item input, .line-item select { width: 100%; box-sizing: border-box; }
+.lines-total { font-weight: 700; color: var(--wine); margin: 0; }
+.expense-skipped td { color: #999; text-decoration: line-through; }
+.expense-skipped td:last-child { text-decoration: none; }

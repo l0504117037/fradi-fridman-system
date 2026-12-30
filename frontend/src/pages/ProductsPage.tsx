@@ -11,6 +11,7 @@ export default function ProductsPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummaryReport | null>(null);
+  const [stocking, setStocking] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
 
   const load = async (q = search) => {
@@ -41,6 +42,8 @@ export default function ProductsPage() {
     }
   };
 
+  const outOfStock = products.filter((p) => p.quantity <= 0);
+
   return (
     <div className="page">
       <div className="toolbar">
@@ -51,7 +54,7 @@ export default function ProductsPage() {
         </div>
         <div>
           <button className="btn btn-secondary" onClick={openSummary}>
-            סיכום חודשי
+            מכירות
           </button>{" "}
           <button className="btn" onClick={() => setEditing("new")}>
             + מוצר חדש
@@ -62,12 +65,28 @@ export default function ProductsPage() {
       {error && <p className="error">{error}</p>}
       {loading && <p>טוען...</p>}
 
+      <div className="summary-cards">
+        <div className="summary-card">
+          <div className="label">סוגי מוצרים</div>
+          <div className="value">{products.length}</div>
+        </div>
+        <div className="summary-card">
+          <div className="label">יחידות במלאי</div>
+          <div className="value">{products.reduce((s, p) => s + p.quantity, 0)}</div>
+        </div>
+        <div className="summary-card">
+          <div className="label">נגמרו</div>
+          <div className={`value ${outOfStock.length ? "amount-remaining" : ""}`}>{outOfStock.length}</div>
+          {outOfStock.length > 0 && <div className="card-note">{outOfStock.map((p) => p.type).join(", ")}</div>}
+        </div>
+      </div>
+
       <table>
         <thead>
           <tr>
             <th>סוג</th>
             <th>מחיר</th>
-            <th>כמות</th>
+            <th>נשאר במלאי</th>
             <th>אחריות (חודשים)</th>
             <th></th>
           </tr>
@@ -77,9 +96,12 @@ export default function ProductsPage() {
             <tr key={p._id}>
               <td>{p.type}</td>
               <td>{p.price}₪</td>
-              <td>{p.quantity}</td>
+              <td className={p.quantity <= 0 ? "amount-remaining" : undefined}>{p.quantity <= 0 ? "נגמר" : p.quantity}</td>
               <td>{p.warrantyTime}</td>
               <td>
+                <button className="link-btn" onClick={() => setStocking(p)}>
+                  הוספה למלאי
+                </button>{" "}
                 <button className="link-btn" onClick={() => setEditing(p)}>
                   עריכה
                 </button>{" "}
@@ -108,14 +130,63 @@ export default function ProductsPage() {
         />
       )}
 
+      {stocking && (
+        <AddStockModal
+          product={stocking}
+          onClose={() => setStocking(null)}
+          onDone={() => { setStocking(null); load(); }}
+        />
+      )}
+
       {monthlySummary && (
         <MonthlySummaryModal
-          title="סיכום חודשי - מוצרים"
+          title="מכירות מוצרים לפי חודש"
           entries={monthlySummary.products}
           onClose={() => setMonthlySummary(null)}
         />
       )}
     </div>
+  );
+}
+
+function AddStockModal({ product, onClose, onDone }: { product: Product; onClose: () => void; onDone: () => void }) {
+  const [quantity, setQuantity] = useState<number | "">("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await productsApi.addStock(product._id, Number(quantity));
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`הוספה למלאי — ${product.type}`} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="form">
+        <label>
+          כמה יחידות נוספו
+          <input
+            type="number" min="1" step="1" inputMode="numeric" autoFocus required
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value === "" ? "" : Number(e.target.value))}
+          />
+        </label>
+        <p className="payment-hint">
+          יש עכשיו {product.quantity}{Number(quantity) > 0 && `, ואחרי ההוספה יהיו ${product.quantity + Number(quantity)}`}
+        </p>
+        <p className="muted">זה לא נרשם כהוצאה. קנייה מספק רושמים בכרטיס הספק, והיא מתווספת למלאי לבד.</p>
+        {error && <p className="error">{error}</p>}
+        <button type="submit" disabled={saving}>{saving ? "שומר..." : "הוספה למלאי"}</button>
+      </form>
+    </Modal>
   );
 }
 

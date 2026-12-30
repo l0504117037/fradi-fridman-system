@@ -73,7 +73,7 @@ export default function EmployeeDetailPage() {
       </div>
 
       <div className="summary-section">
-        <p>טלפון: {employee.phone} | מייל: {employee.email} </p>
+        <p>טלפון: {employee.phone || "-"} | מייל: {employee.email || "-"} </p>
         <p>
           שכר לשעה – סטודיו: {fmt(employee.hourlyRate)} | עבודות יד: {fmt(employee.handworkRate ?? 0)} | קוד לשעון: {employee.clockCode ?? "לא הוגדר"}
         </p>
@@ -178,8 +178,8 @@ function EditEmployeeModal({
 }) {
   const [firstName, setFirstName] = useState(employee.firstName);
   const [lastName, setLastName] = useState(employee.lastName);
-  const [phone, setPhone] = useState(employee.phone);
-  const [email, setEmail] = useState(employee.email);
+  const [phone, setPhone] = useState(employee.phone ?? "");
+  const [email, setEmail] = useState(employee.email ?? "");
   const [hourlyRate, setHourlyRate] = useState(String(employee.hourlyRate));
   const [handworkRate, setHandworkRate] = useState(String(employee.handworkRate ?? 0));
   const [clockCode, setClockCode] = useState(employee.clockCode ?? "");
@@ -210,8 +210,8 @@ function EditEmployeeModal({
           <label>שם פרטי<input value={firstName} onChange={(e) => setFirstName(e.target.value)} required /></label>
           <label>שם משפחה<input value={lastName} onChange={(e) => setLastName(e.target.value)} required /></label>
         </div>
-        <label>טלפון<input value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
-        <label>מייל<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        <label>טלפון<input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+        <label>מייל<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>
           שכר לשעה – סטודיו (₪)
           <input type="number" min="0" step="0.01" value={hourlyRate} onChange={(e) => setHourlyRate(e.target.value)} required />

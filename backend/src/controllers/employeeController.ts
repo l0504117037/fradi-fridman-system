@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import Employee from "../models/Employee";
 import EmployeeMonthly from "../models/EmployeeMonthly";
+import { updateWithBlanks, withoutBlanks } from "../utils/contact";
 import { calcSalary, splitHours } from "../utils/salary";
 
 // בודק את השדות של שעון הנוכחות והשכר, ומחזיר הודעת שגיאה או null
@@ -28,7 +29,8 @@ export const createEmployee = async (req: Request, res: Response) => {
     const invalid = validateBody(req.body);
     if (invalid) return res.status(400).json({ error: invalid });
 
-    const { clockCode, ...data } = req.body;
+    const { clockCode, ...body } = req.body;
+    const data = withoutBlanks(body, ["phone", "email"]);
     const employee = new Employee(clockCode ? { ...data, clockCode } : data);
     const saved = await employee.save();
     res.status(201).json(saved);
@@ -99,11 +101,14 @@ export const updateEmployee = async (req: Request, res: Response) => {
     if (invalid) return res.status(400).json({ error: invalid });
 
     // קוד ריק = הסרת הקוד של העובדת
-    const { clockCode, ...data } = req.body;
-    const update =
-      clockCode === undefined ? data
-      : clockCode ? { ...data, clockCode }
-      : { ...data, $unset: { clockCode: 1 } };
+    const { clockCode, ...body } = req.body;
+    const { $unset, ...data } = updateWithBlanks(body, ["phone", "email"]);
+    const unset = { ...($unset as Record<string, 1>), ...(clockCode === "" || clockCode === null ? { clockCode: 1 } : {}) };
+    const update = {
+      ...data,
+      ...(clockCode && { clockCode }),
+      ...(Object.keys(unset).length > 0 && { $unset: unset }),
+    };
 
     // קודם מעדכנים את פרטי העובד
     const updated = await Employee.findByIdAndUpdate(
