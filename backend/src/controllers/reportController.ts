@@ -44,18 +44,55 @@ interface MonthlySummaryEntry {
   itemName: string;
   unitPrice: number;
   quantity: number;
-  totalPrice: number;
-  paid: number; // נכנס עד היום
-  remaining: number; // לא הוסדר
-  // רק במכירות (לא בספקים ובעובדות)
-  upcoming?: number; // תשלומים עתידיים
-  methods?: MethodAmount[];
+  totalPrice: number; // המכירות (או הקניות) של החודש, במחיר מלא
+  received: number; // מה שעבר בפועל בחודש הזה, גם על מכירות של חודשים אחרים
+  previous: number; // מתוך received: על מכירות של חודשים קודמים
+  upcoming: number; // תשלומים שתאריכם בחודש הזה, אבל עוד לא הגיע
+  unsettled: number; // מהמכירות של החודש: מה שאין עליו תשלום בכלל
+  methods: MethodAmount[]; // לפי תאריך התשלום. received מסתכם ל-received של השורה
 }
 
 const KIND_LABELS: Record<LineKind, string> = { Wig: "פאות", Product: "מוצרים", hair: "שיער", skin: "סקינים", other: "אחר" };
 
 const monthKey = (date: Date): string => date.toISOString().slice(0, 7);
 
+const getEntry = (map: Map<string, MonthlySummaryEntry>, month: string, itemName: string, unitPrice: number) => {
+  const key = `${month}|${itemName}`;
+  let entry = map.get(key);
+  if (!entry) {
+    entry = {
+      month, itemName, unitPrice, quantity: 0, totalPrice: 0,
+      received: 0, previous: 0, upcoming: 0, unsettled: 0, methods: [],
+    };
+    map.set(key, entry);
+  }
+  return entry;
+};
+
+// כל תשלום נרשם בחודש שלו. בלי saleMonth = תשלום כללי, שלא ידוע על איזו קנייה הוא
+const addPayments = (
+  map: Map<string, MonthlySummaryEntry>,
+  itemName: string,
+  unitPrice: number,
+  payments: IPayment[],
+  saleMonth?: string
+) => {
+  const today = israelDateKey();
+  for (const p of payments) {
+    if (p.returned || !p.amount) continue;
+    const month = monthKey(p.date);
+    const entry = getEntry(map, month, itemName, unitPrice);
+    addMethodAmount(entry.methods, p, today);
+    if (paymentDay(p) > today) {
+      entry.upcoming = round2(entry.upcoming + p.amount);
+      continue;
+    }
+    entry.received = round2(entry.received + p.amount);
+    if (saleMonth && saleMonth < month) entry.previous = round2(entry.previous + p.amount);
+  }
+};
+
+// המכירה נרשמת בחודש שלה, והתשלומים שלה כל אחד בחודש שלו
 const addEntry = (
   map: Map<string, MonthlySummaryEntry>,
   month: string,
@@ -65,18 +102,11 @@ const addEntry = (
   payments: IPayment[],
   quantity = 1
 ) => {
-  const key = `${month}|${itemName}`;
-  const entry = map.get(key) ?? { month, itemName, unitPrice, quantity: 0, totalPrice: 0, paid: 0, remaining: 0 };
-  const { received, upcoming, unsettled } = summarizePayments(payments, totalPrice);
-  entry.quantity += quantity;
+  const entry = getEntry(map, month, itemName, unitPrice);
+  entry.quantity = round2(entry.quantity + quantity);
   entry.totalPrice = round2(entry.totalPrice + totalPrice);
-  entry.paid = round2(entry.paid + received);
-  entry.upcoming = round2((entry.upcoming ?? 0) + upcoming);
-  entry.remaining = round2(entry.remaining + unsettled);
-  entry.methods ??= [];
-  const today = israelDateKey();
-  for (const p of payments) addMethodAmount(entry.methods, p, today);
-  map.set(key, entry);
+  entry.unsettled = round2(entry.unsettled + summarizePayments(payments, totalPrice).unsettled);
+  addPayments(map, itemName, unitPrice, payments, month);
 };
 
 const toSortedArray = (map: Map<string, MonthlySummaryEntry>): MonthlySummaryEntry[] =>
@@ -86,7 +116,7 @@ const toSortedArray = (map: Map<string, MonthlySummaryEntry>): MonthlySummaryEnt
   });
 
 // סיכום לפי חודש (לוח שנה לועזי) ופריט: עבור כל מוצר / פאה / שירות -
-// מחיר ליחידה, כמות, סה"כ, כמה שולם וכמה נשאר לתשלום, מצטבר על פני כל הלקוחות
+// כמה נמכר בחודש, וכמה כסף נכנס בו בפועל לפי תאריך התשלום, מצטבר על פני כל הלקוחות
 export const getMonthlySummary = async (_req: Request, res: Response) => {
   try {
     const customers = await Customer.find().select("purchases services");
@@ -180,21 +210,13 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
       });
     }
 
-    // ספקים: רכישות vs תשלומים לפי חודש
+    // ספקים: רכישות של החודש, ומה ששולם בו לפי תאריך התשלום
     const suppliersData = await Supplier.find().select("name transactions");
     const suppliersMap = new Map<string, MonthlySummaryEntry>();
     for (const supplier of suppliersData) {
       for (const tx of supplier.transactions) {
-        const key = `${monthKey(tx.date)}|${supplier.name}`;
-        const existing = suppliersMap.get(key) ?? {
-          month: monthKey(tx.date), itemName: supplier.name,
-          unitPrice: 0, quantity: 0, totalPrice: 0, paid: 0, remaining: 0,
-        };
-        // תשלומים של קנייה נספרים עם הקנייה עצמה, ורק מה שכבר ירד
-        if (tx.type === "purchase") existing.totalPrice = round2(existing.totalPrice + tx.amount);
-        existing.paid = round2(existing.paid + summarizePayments(transactionPayments(tx), 0).received);
-        existing.remaining = round2(existing.totalPrice - existing.paid);
-        suppliersMap.set(key, existing);
+        if (tx.type === "purchase") addEntry(suppliersMap, monthKey(tx.date), supplier.name, 0, tx.amount, tx.payments);
+        else addPayments(suppliersMap, supplier.name, 0, transactionPayments(tx));
       }
     }
 
@@ -206,17 +228,11 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
     for (const em of employeeMonthlyData) {
       const emp = em.employee as any;
       const name = emp ? `${emp.firstName} ${emp.lastName}` : "לא ידוע";
-      const key = `${monthKey(em.date)}|${name}`;
-      const existing = employeesMap.get(key) ?? {
-        month: monthKey(em.date), itemName: name,
-        unitPrice: emp?.hourlyRate ?? 0,
-        quantity: 0, totalPrice: 0, paid: 0, remaining: 0,
-      };
-      existing.quantity = round2(existing.quantity + em.hoursWorked);
-      existing.totalPrice = round2(existing.totalPrice + em.salaryDue);
-      existing.paid = round2(existing.paid + em.salaryPaid);
-      existing.remaining = round2(existing.totalPrice - existing.paid);
-      employeesMap.set(key, existing);
+      const entry = getEntry(employeesMap, monthKey(em.date), name, emp?.hourlyRate ?? 0);
+      entry.quantity = round2(entry.quantity + em.hoursWorked);
+      entry.totalPrice = round2(entry.totalPrice + em.salaryDue);
+      entry.received = round2(entry.received + em.salaryPaid);
+      entry.unsettled = round2(entry.unsettled + em.salaryDue - em.salaryPaid);
     }
 
     res.json({

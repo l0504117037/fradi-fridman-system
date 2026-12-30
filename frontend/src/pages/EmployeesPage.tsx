@@ -97,8 +97,9 @@ export default function EmployeesPage() {
           title="סיכום חודשי - עובדות"
           entries={monthlySummary.employees}
           onClose={() => setMonthlySummary(null)}
-          labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", totalPrice: "משכורת חודשית", paid: "שולם", remaining: "יתרה",
-            cards: { quantity: null, paid: "שולם", remaining: "צריך לשלם", total: "משכורות" } }}
+          kind="expense"
+          labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", unsettled: "נשאר לשלם",
+            total: "משכורת החודש", received: "שולם החודש", previous: "מתוכו על חודשים קודמים" }}
         />
       )}
     </div>

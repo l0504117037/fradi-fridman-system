@@ -293,8 +293,7 @@ export default function HairdresserDetailPage() {
           title={`סיכום חודשי — ${hairdresser.firstName} ${hairdresser.lastName}`}
           entries={summary}
           onClose={() => setSummary(null)}
-          labels={{ itemName: "סוג", unitPrice: null, quantity: "כמות", totalPrice: "סה\"כ", paid: "שולם", remaining: "יתרה",
-            cards: { quantity: "פריטים שנמכרו", paid: "שולם", remaining: "יתרה", total: "סה\"כ" } }}
+          labels={{ itemName: "סוג", unitPrice: null }}
         />
       )}
     </div>

@@ -5,26 +5,23 @@ import { addToMethods, money, round2 } from "../utils/payments";
 import MethodsTable from "./MethodsTable";
 import Modal from "./Modal";
 
-interface ColumnLabels {
+// null = בלי העמודה הזו
+interface SummaryLabels {
   itemName?: string;
   unitPrice?: string | null;
   quantity?: string | null;
-  totalPrice?: string;
-  paid?: string;
-  remaining?: string;
-  cards?: {
-    quantity?: string | null;
-    paid?: string;
-    remaining?: string;
-    total?: string;
-  };
+  total?: string;
+  received?: string;
+  previous?: string;
+  unsettled?: string | null;
 }
 
 interface MonthlySummaryModalProps {
   title: string;
   entries: MonthlySummaryEntry[];
   onClose: () => void;
-  labels?: ColumnLabels;
+  kind?: "income" | "expense";
+  labels?: SummaryLabels;
 }
 
 const prevMonthKey = (month: string): string => {
@@ -37,65 +34,54 @@ const nextMonthKey = (month: string): string => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
 
-export default function MonthlySummaryModal({ title, entries, onClose, labels = {} }: MonthlySummaryModalProps) {
-  // בסיכומי מכירות יש גם תשלומים עתידיים; אצל ספקים ועובדות אין
-  const isSales = entries.some((e) => e.upcoming !== undefined);
+export default function MonthlySummaryModal({ title, entries, onClose, kind = "income", labels = {} }: MonthlySummaryModalProps) {
+  const isIncome = kind === "income";
   const col = {
-    itemName:   labels.itemName   ?? "שם מוצר",
-    unitPrice:  "unitPrice"  in labels ? labels.unitPrice  : "מחיר ליחידה",
-    quantity:   "quantity"   in labels ? labels.quantity   : "כמות",
-    totalPrice: labels.totalPrice ?? "סהכ לתשלום",
-    paid:       isSales ? "נכנס עד היום" : labels.paid ?? "שולם",
-    remaining:  isSales ? "לא הוסדר" : labels.remaining ?? "לתשלום",
+    itemName: "שם",
+    unitPrice: "מחיר ליחידה" as string | null,
+    quantity: "כמות" as string | null,
+    total: "נכנס החודש",
+    received: "כמה נכנס פיזית",
+    previous: "מתוכו מחודשים קודמים",
+    unsettled: "לא הוסדר" as string | null,
+    ...labels,
   };
   const [month, setMonth] = useState(getCurrentMonthKey());
   const monthEntries = entries.filter((e) => e.month === month);
 
-  const totalQuantity = monthEntries.reduce((sum, e) => sum + e.quantity, 0);
-  const totalPrice = monthEntries.reduce((sum, e) => sum + e.totalPrice, 0);
-  const totalPaid = monthEntries.reduce((sum, e) => sum + e.paid, 0);
-  const totalUpcoming = round2(monthEntries.reduce((sum, e) => sum + (e.upcoming ?? 0), 0));
-  const methods = monthEntries.reduce((list, e) => addToMethods(list, e.methods ?? []), addToMethods([], []));
-  const totalRemaining = monthEntries.reduce((sum, e) => sum + e.remaining, 0);
+  const sum = (field: "quantity" | "totalPrice" | "received" | "previous" | "upcoming" | "unsettled") =>
+    round2(monthEntries.reduce((s, e) => s + e[field], 0));
+  const methods = monthEntries.reduce((list, e) => addToMethods(list, e.methods), addToMethods([], []));
+  const moneyClass = isIncome ? "amount-paid" : "amount-remaining";
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onClose} width={1000}>
       <div className="monthly-nav">
-        <button className="nav-arrow" onClick={() => setMonth(prevMonthKey(month))}>
+        <button className="nav-arrow" aria-label="חודש קודם" onClick={() => setMonth(prevMonthKey(month))}>
           ►
         </button>
         <span className="monthly-nav-label">{formatMonthLabel(month)}</span>
-        <button className="nav-arrow" onClick={() => setMonth(nextMonthKey(month))}>
+        <button className="nav-arrow" aria-label="חודש הבא" onClick={() => setMonth(nextMonthKey(month))}>
           ◄
         </button>
       </div>
 
       <div className="summary-cards">
-        {labels.cards?.quantity !== null && (
-          <div className="summary-card">
-            <div className="label">{labels.cards?.quantity ?? "פריטים שנקנו"}</div>
-            <div className="value">{totalQuantity}</div>
-          </div>
-        )}
-        <div className="summary-card">
-          <div className="label">{isSales ? "נכנס עד היום" : labels.cards?.paid ?? "שולם"}</div>
-          <div className="value amount-paid">{money(round2(totalPaid))}</div>
+        <div className="summary-card summary-card--made">
+          <div className="label">{col.total}</div>
+          <div className="value">{money(sum("totalPrice"))}</div>
         </div>
-        {isSales && (
-          <div className="summary-card">
-            <div className="label">עתיד להיכנס</div>
-            <div className="value amount-upcoming">{money(totalUpcoming)}</div>
-          </div>
-        )}
-        <div className="summary-card">
-          <div className="label">{isSales ? "לא הוסדר" : labels.cards?.remaining ?? "צריך להיכנס"}</div>
-          <div className={`value ${totalRemaining > 0 ? "amount-remaining" : "amount-paid"}`}>
-            {money(round2(totalRemaining))}
-          </div>
+        <div className={`summary-card summary-card--${kind}`}>
+          <div className="label">{col.received}</div>
+          <div className="value">{money(sum("received"))}</div>
+        </div>
+        <div className="summary-card summary-card--previous">
+          <div className="label">{col.previous}</div>
+          <div className="value">{money(sum("previous"))}</div>
         </div>
         <div className="summary-card">
-          <div className="label">{isSales ? "נכנס החודש" : labels.cards?.total ?? "הכנסות"}</div>
-          <div className="value">{money(round2(totalPrice))}</div>
+          <div className="label">תשלומים עתידיים</div>
+          <div className="value amount-upcoming">{money(sum("upcoming"))}</div>
         </div>
       </div>
 
@@ -103,35 +89,51 @@ export default function MonthlySummaryModal({ title, entries, onClose, labels = 
         <thead>
           <tr>
             <th>{col.itemName}</th>
-            {col.unitPrice  != null && <th>{col.unitPrice}</th>}
-            {col.quantity   != null && <th>{col.quantity}</th>}
-            <th>{col.totalPrice}</th>
-            <th>{col.paid}</th>
-            {isSales && <th>עתיד להיכנס</th>}
-            <th>{col.remaining}</th>
+            {col.unitPrice !== null && <th>{col.unitPrice}</th>}
+            {col.quantity !== null && <th>{col.quantity}</th>}
+            <th>{col.total}</th>
+            <th>{col.received}</th>
+            <th>{col.previous}</th>
+            <th>תשלומים עתידיים</th>
+            {col.unsettled !== null && <th>{col.unsettled}</th>}
           </tr>
         </thead>
         <tbody>
           {monthEntries.map((e) => (
             <tr key={e.itemName}>
               <td>{e.itemName}</td>
-              {col.unitPrice  != null && <td>{money(e.unitPrice)}</td>}
-              {col.quantity   != null && <td>{e.quantity}</td>}
+              {col.unitPrice !== null && <td>{money(e.unitPrice)}</td>}
+              {col.quantity !== null && <td>{e.quantity}</td>}
               <td>{money(e.totalPrice)}</td>
-              <td className="amount-paid">{money(e.paid)}</td>
-              {isSales && <td className="amount-upcoming">{money(e.upcoming ?? 0)}</td>}
-              <td>
-                {e.remaining === 0 ? (
-                  <span className="tag-paid">{isSales ? "הוסדר" : "שולם"}</span>
-                ) : (
-                  <span className="amount-remaining">{money(e.remaining)}</span>
-                )}
-              </td>
+              <td className={moneyClass}>{money(e.received)}</td>
+              <td>{money(e.previous)}</td>
+              <td className="amount-upcoming">{money(e.upcoming)}</td>
+              {col.unsettled !== null && (
+                <td>
+                  {e.unsettled !== 0 ? (
+                    <span className="amount-remaining">{money(e.unsettled)}</span>
+                  ) : e.totalPrice > 0 ? (
+                    <span className="tag-paid">הוסדר</span>
+                  ) : "-"}
+                </td>
+              )}
             </tr>
           ))}
+          {monthEntries.length > 1 && (
+            <tr className="total-row">
+              <td>סה"כ</td>
+              {col.unitPrice !== null && <td></td>}
+              {col.quantity !== null && <td>{sum("quantity")}</td>}
+              <td>{money(sum("totalPrice"))}</td>
+              <td>{money(sum("received"))}</td>
+              <td>{money(sum("previous"))}</td>
+              <td>{money(sum("upcoming"))}</td>
+              {col.unsettled !== null && <td>{money(sum("unsettled"))}</td>}
+            </tr>
+          )}
           {monthEntries.length === 0 && (
             <tr>
-              <td colSpan={4 + [col.unitPrice != null, col.quantity != null, isSales].filter(Boolean).length}>
+              <td colSpan={5 + [col.unitPrice, col.quantity, col.unsettled].filter((c) => c !== null).length}>
                 אין נתונים לחודש זה
               </td>
             </tr>
@@ -139,15 +141,11 @@ export default function MonthlySummaryModal({ title, entries, onClose, labels = 
         </tbody>
       </table>
 
-      {isSales && methods.length > 0 && (
+      {isIncome && methods.length > 0 && (
         <>
-          <h3 className="summary-subtitle">איך שילמו על המכירות של החודש</h3>
-          <MethodsTable methods={methods} upcomingLabel="עתיד להיכנס" />
+          <h3 className="summary-subtitle">לפי אופן תשלום</h3>
+          <MethodsTable methods={methods} upcomingLabel="תשלומים עתידיים" />
         </>
-      )}
-
-      {monthEntries.length > 0 && (
-        <p className="summary-footer">{monthEntries.length} פריטים</p>
       )}
     </Modal>
   );

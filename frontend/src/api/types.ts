@@ -229,18 +229,18 @@ export interface Appointment {
   refItemId?: string;
 }
 
-// סיכום חודשי (לפי לוח שנה לועזי): לכל פריט - מחיר ליחידה, כמות, שולם ונשאר לתשלום
+// סיכום חודשי (לפי לוח שנה לועזי): לכל פריט - מה נמכר בחודש, ומה עבר בו בפועל לפי תאריך התשלום
 export interface MonthlySummaryEntry {
   month: string; // YYYY-MM
   itemName: string;
   unitPrice: number;
   quantity: number;
   totalPrice: number;
-  paid: number;
-  remaining: number;
-  // רק בסיכומי מכירות
-  upcoming?: number;
-  methods?: MethodAmount[];
+  received: number;
+  previous: number; // מתוך received: על חודשים קודמים
+  upcoming: number;
+  unsettled: number; // רק על המכירות של החודש עצמו
+  methods: MethodAmount[];
 }
 
 export interface MonthlySummaryReport {

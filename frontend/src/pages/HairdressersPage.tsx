@@ -98,8 +98,7 @@ export default function HairdressersPage() {
           title="סיכום חודשי - פאניות"
           entries={monthlySummary.hairdressersByCategory}
           onClose={() => setMonthlySummary(null)}
-          labels={{ itemName: "פאנית — סוג", unitPrice: null, quantity: "כמות", totalPrice: "סה\"כ", paid: "שולם", remaining: "יתרה",
-            cards: { quantity: "פריטים שנמכרו", paid: "שולם", remaining: "יתרה", total: "סה\"כ" } }}
+          labels={{ itemName: "פאנית — סוג", unitPrice: null }}
         />
       )}
     </div>

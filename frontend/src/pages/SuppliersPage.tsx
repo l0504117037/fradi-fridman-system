@@ -94,8 +94,9 @@ export default function SuppliersPage() {
           title="סיכום חודשי - ספקים"
           entries={monthlySummary.suppliers}
           onClose={() => setMonthlySummary(null)}
-          labels={{ itemName: "שם ספק", unitPrice: null, quantity: null, totalPrice: "רכישות", paid: "שולם", remaining: "יתרה",
-            cards: { quantity: null, paid: "שולם", remaining: "יתרה", total: "רכישות" } }}
+          kind="expense"
+          labels={{ itemName: "שם ספק", unitPrice: null, quantity: null, unsettled: null,
+            total: "רכישות החודש", received: "שולם החודש", previous: "מתוכו על חודשים קודמים" }}
         />
       )}
     </div>
