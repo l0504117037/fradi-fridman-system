@@ -329,6 +329,24 @@ export interface HoursRequest {
   note: string;
 }
 
+// תיקון החתמה שעובדת ביקשה, ומחכה לאישור המנהלת
+export interface PunchRequest {
+  _id: string;
+  employee: string;
+  date: string;
+  clockIn: string;
+  clockOut: string;
+  attendance?: string; // הכניסה שחסרה לה יציאה. ריק = יום שלא הוחתם
+  note: string;
+}
+
+export interface PunchInput {
+  date: string;
+  clockIn?: string; // HH:MM. ריק כשיש כבר כניסה בלי יציאה
+  clockOut: string;
+  note: string;
+}
+
 export interface AttendanceInput {
   employee: string;
   date: string;
@@ -342,10 +360,13 @@ export interface AttendanceInput {
 export interface ClockStatus {
   name: string;
   today: string;
+  month: string; // החודש שמוצג
   openSince: string | null;
-  totalHours: number;
+  openEntries: { _id: string; date: string; clockIn: string }[]; // כניסות בלי יציאה
+  summary: AttendanceSummary;
   email: string | null; // כתובת מוסתרת חלקית, או null אם לא רשומה
   requests: HoursRequest[];
+  punchRequests: PunchRequest[];
   entries: AttendanceEntry[];
 }
 
@@ -367,6 +388,7 @@ export interface AttendanceMonth {
   entries: AttendanceEntry[];
   summaries: AttendanceSummary[];
   requests: HoursRequest[];
+  punchRequests: PunchRequest[];
   insideNow: { employee: string; since: string }[];
 }
 

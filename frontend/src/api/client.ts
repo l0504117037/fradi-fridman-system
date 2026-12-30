@@ -38,8 +38,9 @@ export const api = {
     request<T>(path, { method: "PATCH", body: JSON.stringify(data ?? {}) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   // הורדת קובץ למכשיר
-  download: async (path: string, filename: string) => {
-    const url = URL.createObjectURL(await (await send(path)).blob());
+  download: async (path: string, filename: string, data?: unknown) => {
+    const options = data === undefined ? undefined : { method: "POST", body: JSON.stringify(data) };
+    const url = URL.createObjectURL(await (await send(path, options)).blob());
     const link = document.createElement("a");
     link.href = url;
     link.download = filename;

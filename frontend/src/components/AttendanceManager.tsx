@@ -1,11 +1,11 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { attendanceApi } from "../api/attendance";
-import { AttendanceEntry, AttendanceMonth, AttendanceSummary, HoursRequest, WorkType } from "../api/types";
+import { AttendanceEntry, AttendanceMonth, AttendanceSummary, HoursRequest, PunchRequest, WorkType } from "../api/types";
 import { Link } from "react-router-dom";
 import {
   formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime, formatMonthLabel, getCurrentMonthKey, shiftMonthKey,
 } from "../utils/date";
-import { money } from "../utils/payments";
+import { money, round2 } from "../utils/payments";
 import AttendanceDays from "./AttendanceDays";
 import HoursRangeForm from "./HoursRangeForm";
 import Modal from "./Modal";
@@ -14,6 +14,33 @@ import PaySalaryModal from "./PaySalaryModal";
 const WORK_LABELS: Record<WorkType, string> = { studio: "סטודיו", handwork: "עבודות יד" };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+// בקשה של עובדת שמחכה לאישור: שעות עבודות יד או תיקון החתמה
+interface PendingItem {
+  id: string;
+  employee: string;
+  date: string;
+  what: string;
+  hours: number;
+  note: string;
+  approve: () => Promise<unknown>;
+  reject: () => Promise<unknown>;
+}
+
+const pendingItems = (requests: HoursRequest[], punches: PunchRequest[]): PendingItem[] => [
+  ...requests.map((r) => ({
+    id: r._id, employee: r.employee, date: r.date, hours: r.hours, note: r.note, what: "עבודות יד",
+    approve: () => attendanceApi.approveRequest(r._id),
+    reject: () => attendanceApi.rejectRequest(r._id),
+  })),
+  ...punches.map((r) => ({
+    id: r._id, employee: r.employee, date: r.date, note: r.note,
+    hours: round2((Date.parse(r.clockOut) - Date.parse(r.clockIn)) / 3_600_000),
+    what: `${r.attendance ? "חסרה יציאה" : "יום שלא הוחתם"}: ${formatIsraelTime(r.clockIn)} עד ${formatIsraelTime(r.clockOut)}`,
+    approve: () => attendanceApi.approvePunch(r._id),
+    reject: () => attendanceApi.rejectPunch(r._id),
+  })),
+].sort((a, b) => a.date.localeCompare(b.date));
+
 export default function AttendanceManager({ onRequests }: { onRequests?: (count: number) => void }) {
   const [month, setMonth] = useState(getCurrentMonthKey());
   const [data, setData] = useState<AttendanceMonth | null>(null);
@@ -21,7 +48,7 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<AttendanceEntry | "new" | null>(null);
   const [deleting, setDeleting] = useState<AttendanceEntry | null>(null);
-  const [rejecting, setRejecting] = useState<HoursRequest | null>(null);
+  const [rejecting, setRejecting] = useState<PendingItem | null>(null);
   const [approving, setApproving] = useState(false);
   const [day, setDay] = useState<{ employee: string; date: string } | null>(null);
   const [paying, setPaying] = useState<AttendanceSummary | null>(null);
@@ -45,13 +72,13 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
   }, [load]);
 
   useEffect(() => {
-    if (data) onRequests?.(data.requests.length);
+    if (data) onRequests?.(data.requests.length + data.punchRequests.length);
   }, [data, onRequests]);
 
-  const approve = async (id: string) => {
+  const approve = async (item: PendingItem) => {
     setApproving(true);
     try {
-      await attendanceApi.approveRequest(id);
+      await item.approve();
       await load();
     } catch (e) {
       await load();
@@ -69,6 +96,7 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
     load();
   };
 
+  const pending = data ? pendingItems(data.requests, data.punchRequests) : [];
   const nameOf = (id: string) => data?.summaries.find((s) => s.employee === id)?.name ?? "עובדת שנמחקה";
   const entries = data?.entries.filter((e) => !employee || e.employee === employee) ?? [];
   const dayEntries = day ? data?.entries.filter((e) => e.employee === day.employee && e.date === day.date) ?? [] : [];
@@ -95,21 +123,22 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
             ))}
           </div>
 
-          {data.requests.length > 0 && (
+          {pending.length > 0 && (
             <div className="summary-section hours-requests">
-              <h2>מחכות לאישור שלך ({data.requests.length})</h2>
+              <h2>מחכות לאישור שלך ({pending.length})</h2>
               <table>
-                <thead><tr><th>עובדת</th><th>תאריך</th><th>שעות עבודות יד</th><th>הערה</th><th></th></tr></thead>
+                <thead><tr><th>עובדת</th><th>תאריך</th><th>מה ביקשה</th><th>שעות</th><th>הערה</th><th></th></tr></thead>
                 <tbody>
-                  {data.requests.map((r) => (
-                    <tr key={r._id}>
+                  {pending.map((r) => (
+                    <tr key={r.id}>
                       <td>{nameOf(r.employee)}</td>
                       <td>{formatDateKey(r.date)}<div className="muted">{formatHebrewDate(new Date(`${r.date}T12:00:00`))}</div></td>
+                      <td>{r.what}</td>
                       <td>{formatHoursAmount(r.hours)}</td>
                       <td>{r.note}</td>
                       <td>
                         <div className="row-actions">
-                          <button className="btn" disabled={approving} onClick={() => approve(r._id)}>אישור</button>
+                          <button className="btn" disabled={approving} onClick={() => approve(r)}>אישור</button>
                           <button className="link-btn link-btn-danger" disabled={approving} onClick={() => setRejecting(r)}>דחייה</button>
                         </div>
                       </td>
@@ -219,13 +248,13 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
 
           {rejecting && (
             <ConfirmModal
-              title="דחיית שעות"
+              title="דחיית בקשה"
               confirmLabel="דחייה"
               onClose={() => setRejecting(null)}
-              onConfirm={() => attendanceApi.rejectRequest(rejecting._id)}
+              onConfirm={rejecting.reject}
               onDone={closeAndReload}
             >
-              <p>לדחות {formatHoursAmount(rejecting.hours)} שעות של {nameOf(rejecting.employee)} מתאריך {formatDateKey(rejecting.date)}? הן יימחקו ולא ייכנסו לשכר.</p>
+              <p>לדחות את הבקשה של {nameOf(rejecting.employee)} מתאריך {formatDateKey(rejecting.date)} ({rejecting.what})? היא תימחק, והשעות לא ישתנו.</p>
             </ConfirmModal>
           )}
 

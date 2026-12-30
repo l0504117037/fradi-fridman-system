@@ -11,6 +11,10 @@ import {
   addHoursToMonth,
   emailHours,
   requestHours,
+  requestPunch,
+  exportOwnHours,
+  approvePunch,
+  rejectPunch,
   countRequests,
   approveRequest,
   rejectRequest,
@@ -27,6 +31,8 @@ router.post("/clock/in", clockIn);
 router.post("/clock/out", clockOut);
 router.post("/clock/email", emailHours);
 router.post("/clock/hours", requestHours);
+router.post("/clock/punch", requestPunch);
+router.post("/clock/export", exportOwnHours);
 
 // צפייה ותיקון - מנהלת בלבד
 router.use(requireRole("manager"));
@@ -35,6 +41,8 @@ router.post("/", createAttendance);
 router.get("/requests/count", countRequests);
 router.post("/requests/:id/approve", approveRequest);
 router.delete("/requests/:id", rejectRequest);
+router.post("/punch-requests/:id/approve", approvePunch);
+router.delete("/punch-requests/:id", rejectPunch);
 router.post("/add-to-month", addHoursToMonth);
 router.get("/export", exportHours);
 router.post("/pay", payEmployee);

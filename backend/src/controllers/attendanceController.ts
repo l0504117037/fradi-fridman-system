@@ -4,6 +4,7 @@ import Attendance, { IAttendance } from "../models/Attendance";
 import Employee, { IEmployee } from "../models/Employee";
 import EmployeeMonthly, { IEmployeeMonthly } from "../models/EmployeeMonthly";
 import HoursRequest from "../models/HoursRequest";
+import PunchRequest from "../models/PunchRequest";
 import { buildAttendanceSheet, periodLabel } from "../utils/attendanceSheet";
 import { israelDateKey, israelTimeToDate } from "../utils/date";
 import { isEmailConfigured, sendHoursReport } from "../utils/email";
@@ -70,28 +71,34 @@ const findByCode = async (req: Request): Promise<IEmployee> => {
 // כתובת מוסתרת, כדי שהעובדת תזהה אותה בלי שתוצג על מסך משותף: d***@example.com
 const maskEmail = (email: string): string => email.replace(/^(.).*@/, "$1***@");
 
-const sendStatus = async (employee: IEmployee, res: Response): Promise<void> => {
+// month = איזה חודש להציג. ברירת מחדל: החודש הנוכחי
+const sendStatus = async (employee: IEmployee, res: Response, month = israelDateKey().slice(0, 7)): Promise<void> => {
   const today = israelDateKey();
-  const entries = await Attendance.find({
-    employee: employee._id,
-    date: { $regex: `^${today.slice(0, 7)}` },
-  }).sort({ date: -1, clockIn: -1 });
-  const open = entries.find((e) => e.isOpen && e.date === today);
-  const requests = await HoursRequest.find({ employee: employee._id }).sort({ date: -1 });
+  const [entries, openEntries, requests, punchRequests] = await Promise.all([
+    Attendance.find({ employee: employee._id, date: { $regex: `^${month}` } }).sort({ date: -1, clockIn: -1 }),
+    Attendance.find({ employee: employee._id, isOpen: true, date: { $gte: oldestRequestDate() } })
+      .sort({ date: 1 }).select("date clockIn"),
+    HoursRequest.find({ employee: employee._id }).sort({ date: -1 }),
+    PunchRequest.find({ employee: employee._id }).sort({ date: -1 }),
+  ]);
 
   res.json({
-    name: `${employee.firstName} ${employee.lastName}`,
+    name: fullName(employee),
     today,
-    openSince: open?.clockIn ?? null,
-    totalHours: round2(entries.reduce((s, e) => s + (e.isOpen ? 0 : e.hours), 0)),
+    month,
+    openSince: openEntries.find((e) => e.date === today)?.clockIn ?? null,
+    openEntries,
+    summary: await summarizeMonth(employee, month, entries),
     email: employee.email ? maskEmail(employee.email) : null,
     requests,
+    punchRequests,
     entries,
   });
 };
 
 export const clockStatus = handle(async (req, res) => {
-  await sendStatus(await findByCode(req), res);
+  const month = req.body?.month === undefined ? undefined : parseMonth(req.body.month);
+  await sendStatus(await findByCode(req), res, month);
 });
 
 export const clockIn = handle(async (req, res) => {
@@ -174,15 +181,22 @@ export const emailHours = handle(async (req, res) => {
 
 const MAX_REQUEST_DAYS = 60;
 
+const oldestRequestDate = (): string =>
+  new Date(Date.parse(israelDateKey()) - MAX_REQUEST_DAYS * 86_400_000).toISOString().slice(0, 10);
+
+const assertRecent = (date: string): void => {
+  if (date < oldestRequestDate()) {
+    throw new HttpError(400, `אפשר לרשום עד ${MAX_REQUEST_DAYS} יום אחורה. לתאריך ישן יותר יש לפנות למנהלת`);
+  }
+};
+
 // העובדת רושמת לעצמה שעות עבודות יד. נכנס לשכר רק אחרי אישור המנהלת
 export const requestHours = handle(async (req, res) => {
   const employee = await findByCode(req);
   const { date, hours, note } = parseEntry({
     date: req.body?.date, hours: req.body?.hours, note: req.body?.note, workType: "handwork",
   });
-  if (Date.parse(israelDateKey()) - Date.parse(date) > MAX_REQUEST_DAYS * 86_400_000) {
-    throw new HttpError(400, `אפשר לרשום עד ${MAX_REQUEST_DAYS} יום אחורה. לתאריך ישן יותר יש לפנות למנהלת`);
-  }
+  assertRecent(date);
   if (hours <= 0) throw new HttpError(400, "יש להזין מספר שעות");
   try {
     await HoursRequest.create({ employee: employee._id, date, hours, note: note.slice(0, 200) });
@@ -191,6 +205,55 @@ export const requestHours = handle(async (req, res) => {
     throw new HttpError(409, "כבר שלחת שעות לתאריך הזה, והן מחכות לאישור. לתיקון יש לפנות למנהלת");
   }
   res.status(201).json({ name: fullName(employee) });
+});
+
+// שעות שחופפות לרישום אחר באותו יום היו נספרות פעמיים
+const assertNoOverlap = async (employeeId: unknown, date: string, from: Date, to: Date, ownId?: unknown) => {
+  const others = await Attendance.find({ employee: employeeId, date, clockIn: { $ne: null }, _id: { $ne: ownId } });
+  if (others.some((e) => from < (e.clockOut ?? e.clockIn!) && to > e.clockIn!)) {
+    throw new HttpError(409, "השעות חופפות לשעות שכבר רשומות ביום הזה");
+  }
+};
+
+// העובדת שכחה להחתים. אם יש באותו יום כניסה בלי יציאה, משלימים רק את היציאה
+export const requestPunch = handle(async (req, res) => {
+  const employee = await findByCode(req);
+  const { date, clockOut, note } = req.body ?? {};
+  if (!clockOut) throw new HttpError(400, "חסרה שעת יציאה");
+  const open = typeof date === "string"
+    ? await Attendance.findOne({ employee: employee._id, date, isOpen: true })
+    : null;
+  if (!open && !req.body?.clockIn) throw new HttpError(400, "חסרה שעת כניסה");
+  // בכניסה פתוחה בודקים רק את התאריך ואת היציאה, ושעת הכניסה האמיתית מגיעה מהשעון
+  const parsed = parseEntry({ date, note, workType: "studio", clockIn: open ? "00:00" : req.body.clockIn, clockOut });
+  assertRecent(parsed.date);
+  const from = open?.clockIn ?? parsed.clockIn!;
+  const to = parsed.clockOut!;
+  if (to > new Date()) throw new HttpError(400, "שעת היציאה עוד לא הגיעה");
+  if (to <= from) throw new HttpError(400, "שעת היציאה צריכה להיות אחרי שעת הכניסה");
+  await assertNoOverlap(employee._id, parsed.date, from, to, open?._id);
+  try {
+    await PunchRequest.create({
+      employee: employee._id, date: parsed.date, clockIn: from, clockOut: to,
+      attendance: open?._id, note: parsed.note.slice(0, 200),
+    });
+  } catch (err) {
+    if ((err as { code?: number })?.code !== 11000) throw err;
+    throw new HttpError(409, "כבר שלחת תיקון לתאריך הזה, והוא מחכה לאישור. לשינוי יש לפנות למנהלת");
+  }
+  res.status(201).json({ name: fullName(employee) });
+});
+
+const sendFile = (res: Response, file: Buffer): void => {
+  res.type(XLSX_TYPE).setHeader("Content-Disposition", 'attachment; filename="hours.xlsx"');
+  res.send(file);
+};
+
+// העובדת מורידה את השעות של עצמה בלבד, לפי הקוד שלה
+export const exportOwnHours = handle(async (req, res) => {
+  const employee = await findByCode(req);
+  const { from, to } = parseRange(req.body?.from, req.body?.to);
+  sendFile(res, await buildReport(employee, from, to));
 });
 
 // ── ניהול (מנהלת בלבד) ──
@@ -202,7 +265,8 @@ const findRequest = async (id: unknown) => {
 };
 
 export const countRequests = handle(async (_req, res) => {
-  res.json({ count: await HoursRequest.countDocuments() });
+  const counts = await Promise.all([HoursRequest.countDocuments(), PunchRequest.countDocuments()]);
+  res.json({ count: counts[0] + counts[1] });
 });
 
 export const approveRequest = handle(async (req, res) => {
@@ -227,14 +291,58 @@ export const rejectRequest = handle(async (req, res) => {
   res.status(204).send();
 });
 
+const findPunchRequest = async (id: unknown) => {
+  const request = mongoose.isValidObjectId(id) ? await PunchRequest.findById(id) : null;
+  if (!request) throw new HttpError(404, "הבקשה כבר טופלה. יש לרענן את הדף");
+  return request;
+};
+
+export const approvePunch = handle(async (req, res) => {
+  const request = await findPunchRequest(req.params.id);
+  const employee = await findEmployee(String(request.employee));
+  const { date, clockOut } = request;
+
+  if (request.attendance) {
+    const entry = await Attendance.findById(request.attendance);
+    if (!entry?.clockIn) throw new HttpError(409, "הכניסה המקורית נמחקה. יש לדחות את הבקשה");
+    if (entry.isOpen) {
+      if (entry.date !== date || clockOut <= entry.clockIn) {
+        throw new HttpError(409, "הכניסה השתנתה בינתיים. יש לדחות את הבקשה ולתקן ידנית");
+      }
+      await assertNoOverlap(employee._id, date, entry.clockIn, clockOut, entry._id);
+      await Attendance.updateOne({ _id: entry._id, isOpen: true }, {
+        clockOut, hours: hoursBetween(entry.clockIn, clockOut), isOpen: false,
+        note: [entry.note, request.note].filter(Boolean).join(", "),
+      });
+    } else if (entry.clockOut?.getTime() !== clockOut.getTime()) {
+      throw new HttpError(409, "כבר נרשמה יציאה ביום הזה. יש לדחות את הבקשה");
+    }
+  } else {
+    await assertNoOverlap(employee._id, date, request.clockIn, clockOut, request._id);
+    try {
+      // המזהה של הבקשה מונע רישום כפול
+      await Attendance.create({
+        _id: request._id, employee: employee._id, date, source: "manual", workType: "studio",
+        clockIn: request.clockIn, clockOut, hours: hoursBetween(request.clockIn, clockOut), note: request.note,
+      });
+    } catch (err) {
+      if ((err as { code?: number })?.code !== 11000) throw err;
+    }
+  }
+  await PunchRequest.deleteOne({ _id: request._id });
+  await syncMonthly(employee._id, date.slice(0, 7));
+  res.status(204).send();
+});
+
+export const rejectPunch = handle(async (req, res) => {
+  await (await findPunchRequest(req.params.id)).deleteOne();
+  res.status(204).send();
+});
+
 export const exportHours = handle(async (req, res) => {
   const employee = await findEmployee(req.query.employee);
   const { from, to } = parseRange(req.query.from, req.query.to);
-  const file = await buildReport(employee, from, to);
-  res
-    .type(XLSX_TYPE)
-    .setHeader("Content-Disposition", 'attachment; filename="hours.xlsx"');
-  res.send(file);
+  sendFile(res, await buildReport(employee, from, to));
 });
 
 const parseMonth = (value: unknown): string => {
@@ -288,38 +396,44 @@ const syncMonthly = async (employeeId: unknown, month: string): Promise<void> =>
   });
 };
 
+// סיכום של עובדת לחודש אחד. אותם מספרים למנהלת ולעובדת עצמה
+const summarizeMonth = async (employee: IEmployee, month: string, own: IAttendance[]) => {
+  const monthly = await findMonthly(employee._id, month);
+  const { studioHours, handworkHours, due } = monthDue(employee, own, monthly);
+  const paid = monthly?.salaryPaid ?? 0;
+  const manual = monthly && !monthly.fromClock ? splitHours(monthly) : null;
+  return {
+    employee: employee._id,
+    name: fullName(employee),
+    studioHours,
+    handworkHours,
+    due,
+    paid,
+    remaining: round2(due - paid),
+    openCount: own.filter((e) => e.isOpen).length,
+    missingHandworkRate: handworkHours > 0 && !employee.handworkRate,
+    // שעות שהוקלדו בכרטיס ושונות מהשעון. בתשלום הן יוחלפו בשעות מהשעון
+    replacedHours: manual && (manual.studioHours !== studioHours || manual.handworkHours !== handworkHours)
+      ? round2(manual.studioHours + manual.handworkHours)
+      : null,
+  };
+};
+
 export const listAttendance = handle(async (req, res) => {
   const month = parseMonth(req.query.month);
   const today = israelDateKey();
-  const [entries, openToday, employees, requests] = await Promise.all([
+  const [entries, openToday, employees, requests, punchRequests] = await Promise.all([
     Attendance.find({ date: { $regex: `^${month}` } }).sort({ date: -1, clockIn: -1 }),
     Attendance.find({ date: today, isOpen: true }).sort({ clockIn: 1 }),
     Employee.find().sort({ firstName: 1, lastName: 1 }),
     HoursRequest.find().sort({ date: 1 }), // מכל החודשים, כדי שלא יישכחו
+    PunchRequest.find().sort({ date: 1 }),
   ]);
 
   const summaries = await Promise.all(
     employees.map(async (emp) => {
       const own = entries.filter((e) => String(e.employee) === String(emp._id));
-      const monthly = await findMonthly(emp._id, month);
-      const { studioHours, handworkHours, due } = monthDue(emp, own, monthly);
-      const paid = monthly?.salaryPaid ?? 0;
-      const manual = monthly && !monthly.fromClock ? splitHours(monthly) : null;
-      return {
-        employee: emp._id,
-        name: fullName(emp),
-        studioHours,
-        handworkHours,
-        due,
-        paid,
-        remaining: round2(due - paid),
-        openCount: own.filter((e) => e.isOpen).length,
-        missingHandworkRate: handworkHours > 0 && !emp.handworkRate,
-        // שעות שהוקלדו בכרטיס ושונות מהשעון. בתשלום הן יוחלפו בשעות מהשעון
-        replacedHours: manual && (manual.studioHours !== studioHours || manual.handworkHours !== handworkHours)
-          ? round2(manual.studioHours + manual.handworkHours)
-          : null,
-      };
+      return summarizeMonth(emp, month, own);
     })
   );
 
@@ -328,6 +442,7 @@ export const listAttendance = handle(async (req, res) => {
     entries,
     summaries,
     requests,
+    punchRequests,
     insideNow: openToday.map((e) => ({ employee: e.employee, since: e.clockIn })),
   });
 });
