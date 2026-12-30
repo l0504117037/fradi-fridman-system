@@ -53,9 +53,9 @@ function AmountTable({ title, rows }: { title: string; rows: Row[] }) {
 // הפירוט המלא של חודש או של שנה
 function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "year" }) {
   const t = kind === "month"
-    ? { made: "נכנס החודש", sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
+    ? { made: "נכנס החודש", previousCard: "מתוכו מחודשים קודמים", sales: "ממכירות של החודש הזה", previous: "ממכירות של חודשים קודמים", advance: "מקדמות על מכירות של חודשים הבאים",
         expected: "עוד צפוי להיכנס החודש", status: "מה קורה עם המכירות של החודש" }
-    : { made: "נכנס השנה", sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
+    : { made: "נכנס השנה", previousCard: "מתוכו משנים קודמות", sales: "ממכירות של השנה הזו", previous: "ממכירות של שנים קודמות", advance: "מקדמות על מכירות של שנים הבאות",
         expected: "עוד צפוי להיכנס השנה", status: "מה קורה עם המכירות של השנה" };
   const { receivedFrom, salesStatus } = data;
   const byType = (type: "income" | "expense", className: string): Row[] =>
@@ -72,6 +72,10 @@ function PeriodDetails({ data, kind }: { data: PeriodSummary; kind: "month" | "y
           <div className="label">כמה נכנס פיזית</div>
           <div className="value">{money(data.incomeReceived)}</div>
           {data.expected > 0 && <div className="card-note">ועוד צפוי {money(data.expected)}</div>}
+        </div>
+        <div className="summary-card summary-card--previous">
+          <div className="label">{t.previousCard}</div>
+          <div className="value">{money(data.receivedFrom.previous)}</div>
         </div>
         <div className="summary-card summary-card--expense">
           <div className="label">הוצאות</div>

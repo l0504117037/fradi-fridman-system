@@ -985,6 +985,8 @@ tr:hover td {
 .summary-tables .total-row td { font-weight: 700; border-top: 2px solid #e8dcc8; }
 .summary-card--made { border-top: 3px solid var(--rose); }
 .summary-card--made .value { color: var(--rose); }
+.summary-card--previous { border-top: 3px solid #2f7fb5; }
+.summary-card--previous .value { color: #2f7fb5; }
 .legend-dot--made { background: var(--rose); }
 .legend-dot--expected { background: #a3dccb; }
 .month-cell-made { color: var(--rose); font-size: 0.85rem; }
