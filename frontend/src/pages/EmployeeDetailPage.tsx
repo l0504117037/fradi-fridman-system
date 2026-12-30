@@ -7,7 +7,7 @@ import Modal from "../components/Modal";
 import PaymentsTable from "../components/PaymentsTable";
 import PaySalaryModal from "../components/PaySalaryModal";
 import ClockCodeField from "../components/ClockCodeField";
-import { formatHoursAmount, GREGORIAN_MONTH_NAMES } from "../utils/date";
+import { formatHoursAmount, getCurrentMonthKey, GREGORIAN_MONTH_NAMES } from "../utils/date";
 import { round2 } from "../utils/payments";
 
 const fmt = (n: number) => `₪${n.toLocaleString("he-IL")}`;
@@ -27,6 +27,7 @@ export default function EmployeeDetailPage() {
   const [error, setError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<EmployeeMonthly | null>(null);
+  const [addMonth, setAddMonth] = useState<string | null>(null); // הוספת שעות לחודש קיים
   const [showMonthlyModal, setShowMonthlyModal] = useState(false);
 
   const load = async () => {
@@ -104,7 +105,7 @@ export default function EmployeeDetailPage() {
         <h2 style={{ margin: 0 }}>רשומות חודשיות</h2>
         <button
           className="btn"
-          onClick={() => { setEditingRecord(null); setShowMonthlyModal(true); }}
+          onClick={() => { setEditingRecord(null); setAddMonth(null); setShowMonthlyModal(true); }}
         >
           + רשומה חדשה
         </button>
@@ -145,7 +146,12 @@ export default function EmployeeDetailPage() {
                     {openPayments === r._id ? "סגירה" : "תשלומים"}
                   </button>
                 )}
-                {r.fromClock ? <span className="muted">השעות מהשעון</span> : <button
+                {r.fromClock ? <button
+                  className="link-btn"
+                  onClick={() => { setEditingRecord(null); setAddMonth(r.date.slice(0, 7)); setShowMonthlyModal(true); }}
+                >
+                  הוספת שעות
+                </button> : <button
                   className="link-btn"
                   onClick={() => { setEditingRecord(r); setShowMonthlyModal(true); }}
                 >
@@ -212,6 +218,8 @@ export default function EmployeeDetailPage() {
         <MonthlyRecordModal
           employeeId={employee._id}
           existing={editingRecord}
+          records={monthly}
+          defaultMonth={addMonth}
           onClose={() => setShowMonthlyModal(false)}
           onSaved={() => { setShowMonthlyModal(false); load(); }}
         />
@@ -284,26 +292,33 @@ function EditEmployeeModal({
 function MonthlyRecordModal({
   employeeId,
   existing,
+  records,
+  defaultMonth,
   onClose,
   onSaved,
 }: {
   employeeId: string;
   existing: EmployeeMonthly | null;
+  records: EmployeeMonthly[];
+  defaultMonth: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const initMonth = existing
     ? existing.date.slice(0, 7)
-    : new Date().toISOString().slice(0, 7);
+    : defaultMonth ?? getCurrentMonthKey();
 
   // כשיש תשלומים רשומים, מתקנים אותם ברשימת התשלומים
   const hasPayments = !!existing?.payments?.length;
   const [month, setMonth] = useState(initMonth);
-  const [studioHours, setStudioHours] = useState(existing ? String(existing.studioHours) : "");
+  const [studioHours, setStudioHours] = useState(existing ? String(existing.studioHours) : "0");
   const [handworkHours, setHandworkHours] = useState(existing ? String(existing.handworkHours) : "0");
   const [salaryPaid, setSalaryPaid] = useState(existing ? String(existing.salaryPaid) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  // לחודש שכבר יש לו רשומה, השעות מתווספות אליה
+  const addTo = existing ? undefined : records.find((r) => r.date.slice(0, 7) === month);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -319,6 +334,8 @@ function MonthlyRecordModal({
           handworkHours: Number(handworkHours),
           salaryPaid: hasPayments ? undefined : Number(salaryPaid),
         });
+      } else if (addTo) {
+        await attendanceApi.addToMonth(employeeId, month, Number(studioHours), Number(handworkHours));
       } else {
         await employeesApi.createMonthly({
           employee: employeeId,
@@ -337,7 +354,7 @@ function MonthlyRecordModal({
   };
 
   return (
-    <Modal title={existing ? "עריכת רשומה חודשית" : "רשומה חודשית חדשה"} onClose={onClose}>
+    <Modal title={existing ? "עריכת רשומה חודשית" : addTo ? "הוספת שעות לחודש קיים" : "רשומה חודשית חדשה"} onClose={onClose}>
       <form onSubmit={handleSubmit} className="form">
         <label>
           חודש
@@ -349,6 +366,12 @@ function MonthlyRecordModal({
             disabled={!!existing}
           />
         </label>
+        {addTo && (
+          <p className="payment-hint">
+            לחודש הזה כבר רשומות {formatHoursAmount(addTo.studioHours)} שעות סטודיו ו-{formatHoursAmount(addTo.handworkHours)} שעות
+            עבודות יד. כותבים רק את השעות שרוצים <strong>להוסיף</strong>. לתשלום לוחצים אחר כך על "תשלום".
+          </p>
+        )}
         <label>
           שעות סטודיו
           <input
@@ -371,7 +394,7 @@ function MonthlyRecordModal({
             required
           />
         </label>
-        {!hasPayments && <label>
+        {!hasPayments && !addTo && <label>
           שכר ששולם (₪)
           <input
             type="number"

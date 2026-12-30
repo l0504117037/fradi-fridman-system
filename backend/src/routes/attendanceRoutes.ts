@@ -8,6 +8,7 @@ import {
   createAttendance,
   updateAttendance,
   deleteAttendance,
+  addHoursToMonth,
   emailHours,
   requestHours,
   countRequests,
@@ -34,6 +35,7 @@ router.post("/", createAttendance);
 router.get("/requests/count", countRequests);
 router.post("/requests/:id/approve", approveRequest);
 router.delete("/requests/:id", rejectRequest);
+router.post("/add-to-month", addHoursToMonth);
 router.get("/export", exportHours);
 router.post("/pay", payEmployee);
 router.patch("/pay/:id/payments/:index", updateSalaryPayment);

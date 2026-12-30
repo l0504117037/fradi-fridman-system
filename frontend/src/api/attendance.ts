@@ -19,6 +19,8 @@ export const attendanceApi = {
   remove: (id: string) => api.delete(`/attendance/${id}`),
   pay: (employee: string, month: string, payments: PaymentInput[], fromCard = false) =>
     api.post<EmployeeMonthly>("/attendance/pay", { employee, month, payments, fromCard }),
+  addToMonth: (employee: string, month: string, studioHours: number, handworkHours: number) =>
+    api.post<void>("/attendance/add-to-month", { employee, month, studioHours, handworkHours }),
   updatePayment: (monthlyId: string, index: number, patch: PaymentPatch) =>
     api.patch<EmployeeMonthly>(`/attendance/pay/${monthlyId}/payments/${index}`, patch),
   exportHours: (employee: string, name: string, from: string, to: string) =>

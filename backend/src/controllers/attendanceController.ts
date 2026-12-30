@@ -335,7 +335,7 @@ export const listAttendance = handle(async (req, res) => {
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // בודק את הטופס של המנהלת: או שעת כניסה ויציאה, או מספר שעות
-const parseEntry = (body: any) => {
+const parseEntry = (body: any, maxHours = 24) => {
   const { date, workType, note, hours } = body ?? {};
   const inTime = body?.clockIn || "";
   const outTime = body?.clockOut || "";
@@ -351,8 +351,8 @@ const parseEntry = (body: any) => {
   const base = { date: date as string, workType: workType as string, note: typeof note === "string" ? note : "" };
 
   if (!inTime && !outTime) {
-    if (typeof hours !== "number" || !(hours > 0 && hours <= 24)) {
-      throw new HttpError(400, "מספר השעות צריך להיות בין 0 ל-24");
+    if (typeof hours !== "number" || !(hours > 0 && hours <= maxHours)) {
+      throw new HttpError(400, "מספר השעות צריך להיות בין 0 ל-" + maxHours);
     }
     return { ...base, clockIn: null, clockOut: null, hours: round2(hours), isOpen: false };
   }
@@ -380,7 +380,8 @@ export const updateAttendance = handle(async (req, res) => {
   const entry = await Attendance.findById(req.params.id);
   if (!entry) throw new HttpError(404, "הרישום לא נמצא");
   const oldMonth = entry.date.slice(0, 7);
-  entry.set(parseEntry(req.body));
+  // רישום שנוסף מהכרטיס יכול להיות סיכום של חודש שלם, יותר מ-24 שעות
+  entry.set(parseEntry(req.body, Math.max(24, entry.hours)));
   await entry.save();
   const newMonth = entry.date.slice(0, 7);
   await syncMonthly(entry.employee, newMonth);
@@ -392,6 +393,44 @@ export const deleteAttendance = handle(async (req, res) => {
   const deleted = await Attendance.findByIdAndDelete(req.params.id);
   if (!deleted) throw new HttpError(404, "הרישום לא נמצא");
   await syncMonthly(deleted.employee, deleted.date.slice(0, 7));
+  res.status(204).send();
+});
+
+const MAX_MONTH_HOURS = 744; // 31 יום
+
+// הוספת שעות מכרטיס העובדת לחודש שכבר יש לו רשומה.
+// כשהשעות של החודש מגיעות מהשעון הן נוספות כרישום ידני, ואחרת לסך השעות שבכרטיס
+export const addHoursToMonth = handle(async (req, res) => {
+  const month = parseMonth(req.body?.month);
+  const employee = await findEmployee(req.body?.employee);
+  const [studio, handwork] = [req.body?.studioHours ?? 0, req.body?.handworkHours ?? 0].map((h) => {
+    if (typeof h !== "number" || !(h >= 0 && h <= MAX_MONTH_HOURS)) throw new HttpError(400, "מספר השעות לא תקין");
+    return round2(h);
+  });
+  if (studio + handwork <= 0) throw new HttpError(400, "יש להזין מספר שעות");
+  const monthly = await findMonthly(employee._id, month);
+  if (!monthly) throw new HttpError(404, "אין עדיין רשומה לחודש הזה. יש לרענן את הדף");
+
+  if (monthly.fromClock) {
+    const [y, m] = month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const today = israelDateKey();
+    const base = {
+      employee: employee._id, date: lastDay < today ? lastDay : today, source: "manual", note: "נוסף מכרטיס העובדת",
+    };
+    await Attendance.insertMany([
+      ...(studio > 0 ? [{ ...base, workType: "studio", hours: studio }] : []),
+      ...(handwork > 0 ? [{ ...base, workType: "handwork", hours: handwork }] : []),
+    ]);
+    await syncMonthly(employee._id, month);
+  } else {
+    const hours = splitHours(monthly);
+    monthly.studioHours = round2(hours.studioHours + studio);
+    monthly.handworkHours = round2(hours.handworkHours + handwork);
+    monthly.hoursWorked = round2(monthly.studioHours + monthly.handworkHours);
+    monthly.salaryDue = calcSalary(employee, monthly.studioHours, monthly.handworkHours);
+    await monthly.save();
+  }
   res.status(204).send();
 });
 

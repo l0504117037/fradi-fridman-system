@@ -375,7 +375,7 @@ function EntryModal({
           <label>
             מספר שעות
             <input
-              type="number" min="0.01" max="24" step="0.01"
+              type="number" min="0.01" max={Math.max(24, entry?.hours ?? 0)} step="0.01"
               value={hours} onChange={(e) => setHours(e.target.value)} required
             />
           </label>

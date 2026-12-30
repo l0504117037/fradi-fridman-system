@@ -28,6 +28,9 @@ export const createEmployeeMonthly = async (req: Request, res: Response) => {
     const saved = await monthly.save();
     res.status(201).json(saved);
   } catch (err) {
+    if ((err as { code?: number })?.code === 11000) {
+      return res.status(409).json({ error: "כבר יש רשומה לחודש הזה. יש לרענן את הדף ולהוסיף אליה את השעות" });
+    }
     if (err instanceof Error) res.status(400).json({ error: err.message });
   }
 };
