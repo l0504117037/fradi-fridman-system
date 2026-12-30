@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { attendanceApi } from "../api/attendance";
-import { AttendanceEntry, AttendanceMonth, AttendanceSummary, WorkType } from "../api/types";
+import { AttendanceEntry, AttendanceMonth, AttendanceSummary, HoursRequest, WorkType } from "../api/types";
 import { Link } from "react-router-dom";
 import {
   formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime, formatMonthLabel, getCurrentMonthKey, shiftMonthKey,
@@ -14,13 +14,15 @@ import PaySalaryModal from "./PaySalaryModal";
 const WORK_LABELS: Record<WorkType, string> = { studio: "סטודיו", handwork: "עבודות יד" };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export default function AttendanceManager() {
+export default function AttendanceManager({ onRequests }: { onRequests?: (count: number) => void }) {
   const [month, setMonth] = useState(getCurrentMonthKey());
   const [data, setData] = useState<AttendanceMonth | null>(null);
   const [employee, setEmployee] = useState("");
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<AttendanceEntry | "new" | null>(null);
   const [deleting, setDeleting] = useState<AttendanceEntry | null>(null);
+  const [rejecting, setRejecting] = useState<HoursRequest | null>(null);
+  const [approving, setApproving] = useState(false);
   const [day, setDay] = useState<{ employee: string; date: string } | null>(null);
   const [paying, setPaying] = useState<AttendanceSummary | null>(null);
   const [exporting, setExporting] = useState<AttendanceSummary | null>(null);
@@ -42,7 +44,25 @@ export default function AttendanceManager() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (data) onRequests?.(data.requests.length);
+  }, [data, onRequests]);
+
+  const approve = async (id: string) => {
+    setApproving(true);
+    try {
+      await attendanceApi.approveRequest(id);
+      await load();
+    } catch (e) {
+      await load();
+      setError(errorText(e));
+    } finally {
+      setApproving(false);
+    }
+  };
+
   const closeAndReload = () => {
+    setRejecting(null);
     setEditing(null);
     setDeleting(null);
     setPaying(null);
@@ -75,6 +95,31 @@ export default function AttendanceManager() {
             ))}
           </div>
 
+          {data.requests.length > 0 && (
+            <div className="summary-section hours-requests">
+              <h2>מחכות לאישור שלך ({data.requests.length})</h2>
+              <table>
+                <thead><tr><th>עובדת</th><th>תאריך</th><th>שעות עבודות יד</th><th>הערה</th><th></th></tr></thead>
+                <tbody>
+                  {data.requests.map((r) => (
+                    <tr key={r._id}>
+                      <td>{nameOf(r.employee)}</td>
+                      <td>{formatDateKey(r.date)}<div className="muted">{formatHebrewDate(new Date(`${r.date}T12:00:00`))}</div></td>
+                      <td>{formatHoursAmount(r.hours)}</td>
+                      <td>{r.note}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button className="btn" disabled={approving} onClick={() => approve(r._id)}>אישור</button>
+                          <button className="link-btn link-btn-danger" disabled={approving} onClick={() => setRejecting(r)}>דחייה</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           <div className="toolbar">
             <select
               className="search-input"
@@ -102,6 +147,9 @@ export default function AttendanceManager() {
                     <td>
                       <Link className="link-btn" to={`/employees/${s.employee}`}>{s.name}</Link>
                       {s.missingHandworkRate && <div className="error">לא הוגדר שכר לעבודות יד</div>}
+                      {s.replacedHours !== null && (
+                        <div className="error">בכרטיס רשומות {formatHoursAmount(s.replacedHours)} שעות, שונה מהשעון</div>
+                      )}
                     </td>
                     <td>{formatHoursAmount(s.studioHours)}</td>
                     <td>{formatHoursAmount(s.handworkHours)}</td>
@@ -167,6 +215,18 @@ export default function AttendanceManager() {
               onClose={() => setEditing(null)}
               onSaved={closeAndReload}
             />
+          )}
+
+          {rejecting && (
+            <ConfirmModal
+              title="דחיית שעות"
+              confirmLabel="דחייה"
+              onClose={() => setRejecting(null)}
+              onConfirm={() => attendanceApi.rejectRequest(rejecting._id)}
+              onDone={closeAndReload}
+            >
+              <p>לדחות {formatHoursAmount(rejecting.hours)} שעות של {nameOf(rejecting.employee)} מתאריך {formatDateKey(rejecting.date)}? הן יימחקו ולא ייכנסו לשכר.</p>
+            </ConfirmModal>
           )}
 
           {deleting && (

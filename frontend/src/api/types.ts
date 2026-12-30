@@ -320,6 +320,15 @@ export interface AttendanceEntry {
   note: string;
 }
 
+// שעות שעובדת רשמה לעצמה, ומחכות לאישור המנהלת
+export interface HoursRequest {
+  _id: string;
+  employee: string;
+  date: string;
+  hours: number;
+  note: string;
+}
+
 export interface AttendanceInput {
   employee: string;
   date: string;
@@ -336,6 +345,7 @@ export interface ClockStatus {
   openSince: string | null;
   totalHours: number;
   email: string | null; // כתובת מוסתרת חלקית, או null אם לא רשומה
+  requests: HoursRequest[];
   entries: AttendanceEntry[];
 }
 
@@ -356,6 +366,7 @@ export interface AttendanceMonth {
   today: string;
   entries: AttendanceEntry[];
   summaries: AttendanceSummary[];
+  requests: HoursRequest[];
   insideNow: { employee: string; since: string }[];
 }
 

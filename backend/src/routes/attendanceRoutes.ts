@@ -9,6 +9,10 @@ import {
   updateAttendance,
   deleteAttendance,
   emailHours,
+  requestHours,
+  countRequests,
+  approveRequest,
+  rejectRequest,
   exportHours,
   payEmployee,
   updateSalaryPayment,
@@ -21,11 +25,15 @@ router.post("/clock/status", clockStatus);
 router.post("/clock/in", clockIn);
 router.post("/clock/out", clockOut);
 router.post("/clock/email", emailHours);
+router.post("/clock/hours", requestHours);
 
 // צפייה ותיקון - מנהלת בלבד
 router.use(requireRole("manager"));
 router.get("/", listAttendance);
 router.post("/", createAttendance);
+router.get("/requests/count", countRequests);
+router.post("/requests/:id/approve", approveRequest);
+router.delete("/requests/:id", rejectRequest);
 router.get("/export", exportHours);
 router.post("/pay", payEmployee);
 router.patch("/pay/:id/payments/:index", updateSalaryPayment);

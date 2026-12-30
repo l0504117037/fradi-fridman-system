@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Attendance, { IAttendance } from "../models/Attendance";
 import Employee, { IEmployee } from "../models/Employee";
 import EmployeeMonthly, { IEmployeeMonthly } from "../models/EmployeeMonthly";
+import HoursRequest from "../models/HoursRequest";
 import { buildAttendanceSheet, periodLabel } from "../utils/attendanceSheet";
 import { israelDateKey, israelTimeToDate } from "../utils/date";
 import { isEmailConfigured, sendHoursReport } from "../utils/email";
@@ -76,6 +77,7 @@ const sendStatus = async (employee: IEmployee, res: Response): Promise<void> => 
     date: { $regex: `^${today.slice(0, 7)}` },
   }).sort({ date: -1, clockIn: -1 });
   const open = entries.find((e) => e.isOpen && e.date === today);
+  const requests = await HoursRequest.find({ employee: employee._id }).sort({ date: -1 });
 
   res.json({
     name: `${employee.firstName} ${employee.lastName}`,
@@ -83,6 +85,7 @@ const sendStatus = async (employee: IEmployee, res: Response): Promise<void> => 
     openSince: open?.clockIn ?? null,
     totalHours: round2(entries.reduce((s, e) => s + (e.isOpen ? 0 : e.hours), 0)),
     email: employee.email ? maskEmail(employee.email) : null,
+    requests,
     entries,
   });
 };
@@ -169,7 +172,60 @@ export const emailHours = handle(async (req, res) => {
   res.json({ email: maskEmail(employee.email) });
 });
 
+const MAX_REQUEST_DAYS = 60;
+
+// העובדת רושמת לעצמה שעות עבודות יד. נכנס לשכר רק אחרי אישור המנהלת
+export const requestHours = handle(async (req, res) => {
+  const employee = await findByCode(req);
+  const { date, hours, note } = parseEntry({
+    date: req.body?.date, hours: req.body?.hours, note: req.body?.note, workType: "handwork",
+  });
+  if (Date.parse(israelDateKey()) - Date.parse(date) > MAX_REQUEST_DAYS * 86_400_000) {
+    throw new HttpError(400, `אפשר לרשום עד ${MAX_REQUEST_DAYS} יום אחורה. לתאריך ישן יותר יש לפנות למנהלת`);
+  }
+  if (hours <= 0) throw new HttpError(400, "יש להזין מספר שעות");
+  try {
+    await HoursRequest.create({ employee: employee._id, date, hours, note: note.slice(0, 200) });
+  } catch (err) {
+    if ((err as { code?: number })?.code !== 11000) throw err;
+    throw new HttpError(409, "כבר שלחת שעות לתאריך הזה, והן מחכות לאישור. לתיקון יש לפנות למנהלת");
+  }
+  res.status(201).json({ name: fullName(employee) });
+});
+
 // ── ניהול (מנהלת בלבד) ──
+
+const findRequest = async (id: unknown) => {
+  const request = mongoose.isValidObjectId(id) ? await HoursRequest.findById(id) : null;
+  if (!request) throw new HttpError(404, "הבקשה כבר טופלה. יש לרענן את הדף");
+  return request;
+};
+
+export const countRequests = handle(async (_req, res) => {
+  res.json({ count: await HoursRequest.countDocuments() });
+});
+
+export const approveRequest = handle(async (req, res) => {
+  const request = await findRequest(req.params.id);
+  const employee = await findEmployee(String(request.employee));
+  try {
+    // הרישום מקבל את המזהה של הבקשה, ולכן אישור כפול לא יוסיף את השעות פעמיים
+    await Attendance.create({
+      _id: request._id, employee: employee._id, date: request.date, source: "manual",
+      workType: "handwork", hours: request.hours, note: request.note,
+    });
+  } catch (err) {
+    if ((err as { code?: number })?.code !== 11000) throw err;
+  }
+  await HoursRequest.deleteOne({ _id: request._id });
+  await syncMonthly(employee._id, request.date.slice(0, 7));
+  res.status(204).send();
+});
+
+export const rejectRequest = handle(async (req, res) => {
+  await (await findRequest(req.params.id)).deleteOne();
+  res.status(204).send();
+});
 
 export const exportHours = handle(async (req, res) => {
   const employee = await findEmployee(req.query.employee);
@@ -235,10 +291,11 @@ const syncMonthly = async (employeeId: unknown, month: string): Promise<void> =>
 export const listAttendance = handle(async (req, res) => {
   const month = parseMonth(req.query.month);
   const today = israelDateKey();
-  const [entries, openToday, employees] = await Promise.all([
+  const [entries, openToday, employees, requests] = await Promise.all([
     Attendance.find({ date: { $regex: `^${month}` } }).sort({ date: -1, clockIn: -1 }),
     Attendance.find({ date: today, isOpen: true }).sort({ clockIn: 1 }),
     Employee.find().sort({ firstName: 1, lastName: 1 }),
+    HoursRequest.find().sort({ date: 1 }), // מכל החודשים, כדי שלא יישכחו
   ]);
 
   const summaries = await Promise.all(
@@ -270,6 +327,7 @@ export const listAttendance = handle(async (req, res) => {
     today,
     entries,
     summaries,
+    requests,
     insideNow: openToday.map((e) => ({ employee: e.employee, since: e.clockIn })),
   });
 });

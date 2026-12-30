@@ -7,7 +7,12 @@ export const attendanceApi = {
   clockOut: (code: string) => api.post<ClockStatus>("/attendance/clock/out", { code }),
   emailHours: (code: string, from: string, to: string) =>
     api.post<{ email: string }>("/attendance/clock/email", { code, from, to }),
+  requestHours: (code: string, input: { date: string; hours: number; note: string }) =>
+    api.post<{ name: string }>("/attendance/clock/hours", { code, ...input }),
 
+  countRequests: () => api.get<{ count: number }>("/attendance/requests/count"),
+  approveRequest: (id: string) => api.post<void>(`/attendance/requests/${id}/approve`),
+  rejectRequest: (id: string) => api.delete(`/attendance/requests/${id}`),
   list: (month: string) => api.get<AttendanceMonth>(`/attendance?month=${month}`),
   create: (data: AttendanceInput) => api.post<AttendanceEntry>("/attendance", data),
   update: (id: string, data: AttendanceInput) => api.put<AttendanceEntry>(`/attendance/${id}`, data),

@@ -2,14 +2,15 @@ import { FormEvent, useEffect, useState } from "react";
 import { CheckCircleOutlined, LoginOutlined, LogoutOutlined } from "@ant-design/icons";
 import { attendanceApi } from "../api/attendance";
 import { ClockStatus } from "../api/types";
-import { formatHebrewDate, formatIsraelTime } from "../utils/date";
+import { formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime } from "../utils/date";
 import AttendanceDays from "./AttendanceDays";
+import HandworkForm from "./HandworkForm";
 import HoursRangeForm from "./HoursRangeForm";
 
 // אחרי כמה זמן המסך מתנקה, כדי שהבאה בתור לא תראה נתונים של קודמתה
 const CLEAR_AFTER_MS = 20_000;
-// בזמן בחירת תאריכים לשליחה במייל משאירים יותר זמן
-const CLEAR_MAILING_MS = 120_000;
+// בזמן מילוי טופס (שליחה במייל או הוספת שעות) משאירים יותר זמן
+const CLEAR_FORM_MS = 120_000;
 // כמה זמן מוצג האישור אחרי החתמה. בזמן הזה כבר אפשר להקיש את הקוד הבא
 const CONFIRM_MS = 6_000;
 
@@ -18,7 +19,7 @@ export default function ClockPanel() {
   const [code, setCode] = useState("");
   const [status, setStatus] = useState<ClockStatus | null>(null);
   const [confirmation, setConfirmation] = useState<{ name: string; text: string } | null>(null);
-  const [mailing, setMailing] = useState(false);
+  const [form, setForm] = useState<"mail" | "hours" | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -29,16 +30,16 @@ export default function ClockPanel() {
 
   const clear = () => {
     setStatus(null);
-    setMailing(false);
+    setForm(null);
     setCode("");
     setError("");
   };
 
   useEffect(() => {
     if (!status) return;
-    const timer = setTimeout(clear, mailing ? CLEAR_MAILING_MS : CLEAR_AFTER_MS);
+    const timer = setTimeout(clear, form ? CLEAR_FORM_MS : CLEAR_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [status, mailing]);
+  }, [status, form]);
 
   useEffect(() => {
     if (!confirmation) return;
@@ -77,6 +78,12 @@ export default function ClockPanel() {
     const name = status?.name ?? "";
     clear();
     setConfirmation({ name, text: `השעות נשלחו למייל ${email}` });
+  };
+
+  const sendHours = async (input: { date: string; hours: number; note: string }) => {
+    const { name } = await attendanceApi.requestHours(code, input);
+    clear();
+    setConfirmation({ name, text: `${formatHoursAmount(input.hours)} שעות עבודות יד נשלחו לאישור המנהלת` });
   };
 
   const inside = !!status?.openSince;
@@ -153,7 +160,18 @@ export default function ClockPanel() {
 
           <button className="link-btn" onClick={clear}>סיום</button>
 
-          {mailing ? (
+          {form === "hours" && (
+            <div className="clock-mail">
+              <strong>הוספת שעות עבודות יד</strong>
+              <HandworkForm today={status.today} onSubmit={sendHours} />
+              <button className="link-btn" onClick={() => setForm(null)}>ביטול</button>
+            </div>
+          )}
+          {form === null && (
+            <button className="btn" onClick={() => setForm("hours")}>+ הוספת שעות עבודות יד</button>
+          )}
+
+          {form === "mail" ? (
             <div className="clock-mail">
               <p>הקובץ יישלח לכתובת שרשומה בכרטיס שלך: <bdi>{status.email}</bdi></p>
               <HoursRangeForm
@@ -162,12 +180,21 @@ export default function ClockPanel() {
                 busyLabel="שולח..."
                 onSubmit={sendEmail}
               />
-              <button className="link-btn" onClick={() => setMailing(false)}>ביטול</button>
+              <button className="link-btn" onClick={() => setForm(null)}>ביטול</button>
             </div>
-          ) : status.email ? (
-            <button className="btn btn-secondary" onClick={() => setMailing(true)}>שליחת השעות למייל</button>
+          ) : form !== null ? null : status.email ? (
+            <button className="btn btn-secondary" onClick={() => setForm("mail")}>שליחת השעות למייל</button>
           ) : (
             <p className="muted">כדי לקבל את השעות במייל, יש לבקש מהמנהלת לרשום כתובת מייל בכרטיס שלך</p>
+          )}
+
+          {status.requests.length > 0 && (
+            <div className="hours-requests">
+              <strong>מחכות לאישור המנהלת</strong>
+              {status.requests.map((r) => (
+                <div key={r._id}>{formatDateKey(r.date)} – {formatHoursAmount(r.hours)} שעות עבודות יד</div>
+              ))}
+            </div>
           )}
 
           <AttendanceDays entries={status.entries} today={status.today} />
