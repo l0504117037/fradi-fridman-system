@@ -1144,3 +1144,17 @@ tr:hover td {
   .salary-table [data-label]::before { content: attr(data-label); display: block; color: #777; font-size: 0.8rem; font-weight: 400; }
   .salary-amount, .salary-table select { width: 100%; box-sizing: border-box; }
 }
+/* לוח שנה: בחירה בין יום לשבוע */
+.calendar-views { display: flex; border: 1px solid var(--rose); border-radius: 8px; overflow: hidden; }
+.calendar-header .calendar-views button { border-radius: 0; background: #fff; color: var(--rose); box-shadow: none; transform: none; }
+.calendar-header .calendar-views button.active { background: var(--rose); color: #fff; font-weight: 600; }
+.calendar-header h2 { text-align: center; }
+.day-link { width: 100%; padding: 0; border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+.day-link:hover { text-decoration: underline; }
+.calendar-table--day .calendar-cell { padding: 0.5rem; }
+.calendar-table--day .appt-chip { font-size: 0.95rem; }
+.calendar-table--day .chip-time { font-size: 0.9rem; }
+@media (max-width: 768px) {
+  .calendar-table.calendar-table--day { min-width: 0; }
+  .calendar-views { order: -2; width: 100%; }
+}

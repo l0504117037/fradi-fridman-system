@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { appointmentsApi } from "../api/appointments";
 import { customersApi } from "../api/customers";
@@ -19,23 +19,45 @@ import AppointmentActionModal from "../components/AppointmentActionModal";
 
 const NOTE_TRUNCATE_LENGTH = 18;
 
+// "YYYY-MM-DD" כתאריך מקומי. שנה חלקית שעוד מקלידים (0002) נחשבת לא תקינה
+const parseDay = (key: string | null): Date | null => {
+  const date = new Date(`${key}T00:00:00`);
+  return isNaN(date.getTime()) || date.getFullYear() < 2000 ? null : date;
+};
+
+// אין שבת בלוח, ולכן בתצוגת יום ממשיכים ליום הסמוך
+const skipSaturday = (date: Date, by: 1 | -1): Date => (date.getDay() === 6 ? addDays(date, by) : date);
+
 export default function CalendarPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const weekStart = useMemo(() => {
-    const param = searchParams.get("week");
-    if (param) {
-      const d = new Date(param);
-      if (!isNaN(d.getTime())) return getWeekStart(d);
-    }
-    return getWeekStart(new Date());
-  }, [searchParams]);
+  // מתעדכן גם בטאבלט שנשאר פתוח בלילה, כדי שהלוח יעבור ליום החדש
+  const [todayKey, setTodayKey] = useState(formatDateISO(new Date()));
+  useEffect(() => {
+    const timer = setInterval(() => setTodayKey(formatDateISO(new Date())), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const setWeekStart = (date: Date) => {
-    setSearchParams({ week: formatDateISO(date) }, { replace: false });
+  // התצוגה והתאריך נשמרים בכתובת, ולכן נשארים ברענון ובחזרה אחורה. week הוא הפורמט הישן
+  const oldWeek = searchParams.get("week");
+  const isWeek = searchParams.get("view") === "week" || Boolean(oldWeek);
+  const requested = parseDay(searchParams.get("date") ?? oldWeek) ?? parseDay(todayKey)!;
+  const selected = isWeek ? requested : skipSaturday(requested, 1);
+  const weekStart = getWeekStart(selected);
+  const weekKey = formatDateISO(weekStart);
+
+  const show = (date: Date | null, week = isWeek) => {
+    const params: Record<string, string> = {};
+    if (date) params.date = formatDateISO(date);
+    if (week) params.view = "week";
+    setFilterDate("");
+    setSearchParams(params);
   };
+  const move = (by: 1 | -1) =>
+    show(isWeek ? addDays(selected, by * 7) : skipSaturday(addDays(selected, by), by));
+
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -50,12 +72,13 @@ export default function CalendarPage() {
     !filterName ||
     `${a.customer.firstname} ${a.customer.lastname}`.includes(filterName);
 
-  const days = Array.from({ length: 6 }, (_, i) => addDays(weekStart, i));
+  const days = isWeek ? Array.from({ length: 6 }, (_, i) => addDays(weekStart, i)) : [selected];
+  const hours = isWeek ? ALL_HOURS : getRegularHours(selected.getDay());
 
   useEffect(() => {
     loadWeek();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weekStart]);
+  }, [weekKey]);
 
   useEffect(() => {
     customersApi.list().then(setCustomers).catch(() => {});
@@ -69,20 +92,22 @@ export default function CalendarPage() {
     const hours = wrapper?.querySelector(".hour-col");
     if (!wrapper || !today || !hours) return;
     wrapper.scrollLeft += today.getBoundingClientRect().right - hours.getBoundingClientRect().left;
-  }, [weekStart]);
+  }, [weekKey, isWeek]);
 
+  const requestId = useRef(0);
   const loadWeek = async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError("");
     try {
       const start = formatDateISO(weekStart);
       const end = formatDateISO(addDays(weekStart, 6));
       const data = await appointmentsApi.listRange(start, end);
-      setAppointments(data);
+      if (id === requestId.current) setAppointments(data); // מתעלמים מתשובה ישנה אם עברו שבוע בינתיים
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (id === requestId.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
@@ -162,9 +187,20 @@ export default function CalendarPage() {
   return (
     <div className="page">
       <div className="calendar-header">
-        <button onClick={() => setWeekStart(addDays(weekStart, -7))}>&larr; שבוע קודם</button>
+        <div className="calendar-views" role="group" aria-label="תצוגת הלוח">
+          <button className={isWeek ? undefined : "active"} aria-pressed={!isWeek} onClick={() => show(selected, false)}>יום</button>
+          <button className={isWeek ? "active" : undefined} aria-pressed={isWeek} onClick={() => show(selected, true)}>שבוע</button>
+        </div>
+        <button onClick={() => move(-1)}>&larr; {isWeek ? "שבוע קודם" : "יום קודם"}</button>
         <h2>
-          {formatDateDisplay(weekStart)} - {formatDateDisplay(addDays(weekStart, 5))}
+          {isWeek ? (
+            <>{formatDateDisplay(weekStart)} - {formatDateDisplay(addDays(weekStart, 5))}</>
+          ) : (
+            <>
+              יום {DAY_NAMES[selected.getDay()]}, {formatDateDisplay(selected)}
+              <div className="hebrew-date">{formatHebrewDate(selected)}</div>
+            </>
+          )}
         </h2>
         <div className="calendar-tools">
           <div className="search-box">
@@ -174,8 +210,9 @@ export default function CalendarPage() {
               title="קפוץ לתאריך"
               value={filterDate}
               onChange={e => {
+                const date = parseDay(e.target.value);
+                if (date) show(date);
                 setFilterDate(e.target.value);
-                if (e.target.value) setWeekStart(getWeekStart(new Date(e.target.value)));
               }}
               style={{ minWidth: 130 }}
             />
@@ -191,8 +228,8 @@ export default function CalendarPage() {
             />
             {filterName && <button className="search-reset" onClick={() => setFilterName("")}>✕</button>}
           </div>
-          <button onClick={() => setWeekStart(addDays(weekStart, 7))}>שבוע הבא &rarr;</button>
-          <button onClick={() => setWeekStart(getWeekStart(new Date()))}>היום</button>
+          <button onClick={() => move(1)}>{isWeek ? "שבוע הבא" : "יום הבא"} &rarr;</button>
+          <button onClick={() => show(null)}>היום</button>
         </div>
       </div>
 
@@ -200,25 +237,27 @@ export default function CalendarPage() {
       {loading && <p>טוען...</p>}
 
       <div className="calendar-table-wrapper" ref={calendarRef}>
-        <table className="calendar-table">
-          <thead>
+        <table className={isWeek ? "calendar-table" : "calendar-table calendar-table--day"}>
+          {isWeek && <thead>
             <tr>
               <th className="hour-col"></th>
               {days.map((day, i) => (
-                <th key={i} className={formatDateISO(day) === formatDateISO(new Date()) ? "today-col" : undefined}>
-                  <div>{DAY_NAMES[i]}</div>
-                  <div>{formatDateDisplay(day)}</div>
-                  <div className="hebrew-date">{formatHebrewDate(day)}</div>
+                <th key={i} className={formatDateISO(day) === todayKey ? "today-col" : undefined}>
+                  <button className="day-link" title="פתיחת היום הזה" onClick={() => show(day, false)}>
+                    <div>{DAY_NAMES[day.getDay()]}</div>
+                    <div>{formatDateDisplay(day)}</div>
+                    <div className="hebrew-date">{formatHebrewDate(day)}</div>
+                  </button>
                 </th>
               ))}
             </tr>
-          </thead>
+          </thead>}
           <tbody>
-            {ALL_HOURS.map((hour) => (
+            {hours.map((hour) => (
               <tr key={hour}>
                 <td className="hour-col">{formatHour(hour)}</td>
                 {days.map((day, i) => {
-                  const regular = getRegularHours(i);
+                  const regular = getRegularHours(day.getDay());
                   if (!regular.includes(hour)) {
                     return <td key={i} className="calendar-cell disabled"></td>;
                   }
@@ -242,7 +281,7 @@ export default function CalendarPage() {
             <tr>
               <td className="hour-col extra-label">תוספות</td>
               {days.map((day, i) => {
-                const regular = getRegularHours(i);
+                const regular = getRegularHours(day.getDay());
                 const extras = appointmentsForDay(day).filter((a) => !regular.includes(parseInt(a.time, 10)));
                 return (
                   <td key={i} className="calendar-cell extra-cell">
