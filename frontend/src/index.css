@@ -880,13 +880,13 @@ tr:hover td {
 
 /* ── Attendance clock ── */
 .clock-panel {
-  max-width: 560px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1rem;
 }
+/* השעון והכפתורים נשארים במרכז, וטבלאות השעות על כל הרוחב */
+.clock-face, .clock-confirm, .clock-actions, .clock-more, .clock-panel .hours-requests { max-width: 560px; box-sizing: border-box; }
 .clock-face {
   width: 100%;
   padding: 1.5rem;
