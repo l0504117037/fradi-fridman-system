@@ -5,7 +5,7 @@ import { ClockStatus, PunchInput } from "../api/types";
 import {
   formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime, formatMonthLabel, shiftMonthKey,
 } from "../utils/date";
-import { money } from "../utils/payments";
+import { round2 } from "../utils/payments";
 import AttendanceDays from "./AttendanceDays";
 import HandworkForm from "./HandworkForm";
 import HoursRangeForm from "./HoursRangeForm";
@@ -246,9 +246,10 @@ export default function ClockPanel() {
             <tbody>
               <tr><td>שעות סטודיו</td><td>{formatHoursAmount(status.summary.studioHours)}</td></tr>
               <tr><td>שעות עבודות יד</td><td>{formatHoursAmount(status.summary.handworkHours)}</td></tr>
-              <tr><td>מגיע לי</td><td>{money(status.summary.due)}</td></tr>
-              <tr><td>שולם</td><td>{money(status.summary.paid)}</td></tr>
-              <tr className="total-row"><td>נשאר לקבל</td><td>{money(Math.max(0, status.summary.remaining))}</td></tr>
+              <tr className="total-row">
+                <td>סה"כ שעות</td>
+                <td>{formatHoursAmount(round2(status.summary.studioHours + status.summary.handworkHours))}</td>
+              </tr>
             </tbody>
           </table>
 

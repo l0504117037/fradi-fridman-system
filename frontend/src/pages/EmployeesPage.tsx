@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import { Tabs } from "antd";
 import { Link } from "react-router-dom";
 import { employeesApi } from "../api/employees";
 import { reportsApi } from "../api/reports";
@@ -6,8 +7,10 @@ import { Employee, MonthlySummaryReport } from "../api/types";
 import Modal from "../components/Modal";
 import ClockCodeField from "../components/ClockCodeField";
 import MonthlySummaryModal from "../components/MonthlySummaryModal";
+import SalariesPanel from "../components/SalariesPanel";
 
 export default function EmployeesPage() {
+  const [tab, setTab] = useState("list");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -38,20 +41,30 @@ export default function EmployeesPage() {
     <div className="page">
       <div className="toolbar">
         <h1>עובדות</h1>
-        <div className="search-box">
+        {tab === "list" && <div className="search-box">
           <input className="search-input" placeholder="חיפוש לפי שם עובדת" value={search} onChange={e => setSearch(e.target.value)} />
           {search && <button className="search-reset" onClick={() => setSearch("")}>✕</button>}
-        </div>
+        </div>}
         <button className="btn btn-secondary" onClick={openSummary}>סיכום חודשי</button>
-        <button className="btn" onClick={() => setShowModal(true)}>
+        {tab === "list" && <button className="btn" onClick={() => setShowModal(true)}>
           + עובדת חדשה
-        </button>
+        </button>}
       </div>
+
+      <Tabs
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          { key: "list", label: "רשימת עובדות" },
+          { key: "salaries", label: "משכורות" },
+        ]}
+      />
+      {tab === "salaries" && <SalariesPanel />}
 
       {error && <p className="error">{error}</p>}
       {loading && <p>טוען...</p>}
 
-      <table>
+      {tab === "list" && <table>
         <thead>
           <tr>
             <th>שם מלא</th>
@@ -83,7 +96,7 @@ export default function EmployeesPage() {
             </tr>
           )}
         </tbody>
-      </table>
+      </table>}
 
       {showModal && (
         <EmployeeFormModal
@@ -98,8 +111,8 @@ export default function EmployeesPage() {
           entries={monthlySummary.employees}
           onClose={() => setMonthlySummary(null)}
           kind="expense"
-          labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", unsettled: "נשאר לשלם",
-            total: "משכורת החודש", current: "שולם על החודש", previous: "שולם על חודשים קודמים" }}
+          labels={{ itemName: "שם עובדת", unitPrice: null, quantity: "שעות", unsettled: null,
+            total: "משכורת ששולמה על החודש", current: "שולם על החודש", previous: "שולם על חודשים קודמים" }}
         />
       )}
     </div>

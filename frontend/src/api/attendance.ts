@@ -1,5 +1,5 @@
 import { api } from "./client";
-import { AttendanceEntry, AttendanceInput, AttendanceMonth, ClockStatus, EmployeeMonthly, PaymentInput, PaymentPatch, PunchInput } from "./types";
+import { AttendanceEntry, AttendanceInput, AttendanceMonth, ClockStatus, EmployeeMonthly, PaymentPatch, PunchInput, SalaryInput } from "./types";
 
 const hoursFilename = (name: string, from: string, to: string) => `שעות ${name} ${from} עד ${to}.xlsx`;
 
@@ -25,12 +25,12 @@ export const attendanceApi = {
   create: (data: AttendanceInput) => api.post<AttendanceEntry>("/attendance", data),
   update: (id: string, data: AttendanceInput) => api.put<AttendanceEntry>(`/attendance/${id}`, data),
   remove: (id: string) => api.delete(`/attendance/${id}`),
-  pay: (employee: string, month: string, payments: PaymentInput[], fromCard = false) =>
-    api.post<EmployeeMonthly>("/attendance/pay", { employee, month, payments, fromCard }),
+  paySalaries: (month: string, payments: SalaryInput[]) =>
+    api.post<{ results: { employee: string; saved: boolean }[] }>("/attendance/salaries", { month, payments }),
   addToMonth: (employee: string, month: string, studioHours: number, handworkHours: number) =>
     api.post<void>("/attendance/add-to-month", { employee, month, studioHours, handworkHours }),
   updatePayment: (monthlyId: string, index: number, patch: PaymentPatch) =>
-    api.patch<EmployeeMonthly>(`/attendance/pay/${monthlyId}/payments/${index}`, patch),
+    api.patch<EmployeeMonthly>(`/attendance/salaries/${monthlyId}/payments/${index}`, patch),
   exportHours: (employee: string, name: string, from: string, to: string) =>
     api.download(`/attendance/export?employee=${employee}&from=${from}&to=${to}`, hoursFilename(name, from, to)),
 };

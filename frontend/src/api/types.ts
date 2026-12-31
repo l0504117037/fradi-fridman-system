@@ -363,7 +363,7 @@ export interface ClockStatus {
   month: string; // החודש שמוצג
   openSince: string | null;
   openEntries: { _id: string; date: string; clockIn: string }[]; // כניסות בלי יציאה
-  summary: AttendanceSummary;
+  summary: { studioHours: number; handworkHours: number };
   email: string | null; // כתובת מוסתרת חלקית, או null אם לא רשומה
   requests: HoursRequest[];
   punchRequests: PunchRequest[];
@@ -375,12 +375,21 @@ export interface AttendanceSummary {
   name: string;
   studioHours: number;
   handworkHours: number;
-  due: number; // מגיע לה
+  due: number; // לפי שעות, רק להשוואה לתלוש
   paid: number;
-  remaining: number;
+  recordId: string | null; // הרשומה החודשית, לתיקון תשלומים
+  payments: Payment[];
   openCount: number;
   missingHandworkRate: boolean;
-  replacedHours: number | null; // שעות שהוקלדו בכרטיס ויוחלפו בשעות מהשעון
+  cardHours: number | null; // שעות שהוקלדו בכרטיס ושונות מהשעון
+}
+
+export interface SalaryInput {
+  employee: string;
+  amount: number;
+  method: PaymentMethod | "";
+  date: string;
+  expectedPaid: number; // כמה היה רשום ששולם כשהמסך נפתח
 }
 
 export interface AttendanceMonth {

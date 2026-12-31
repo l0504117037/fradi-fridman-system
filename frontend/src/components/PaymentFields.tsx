@@ -11,11 +11,10 @@ interface PaymentFieldsProps {
   onChange: (lines: PaymentLine[]) => void;
   outgoing?: boolean; // כסף שיוצא ממני, ולא נכנס
   due: number | null; // כמה נשאר לשלם. null = עוד לא ידוע
-  methods?: typeof PAYMENT_METHODS; // אילו אמצעי תשלום להציע
 }
 
 // בחירת אופן תשלום, כולל חלוקה לתשלומים ושילוב של כמה אמצעים
-export default function PaymentFields({ lines, onChange, due, outgoing = false, methods = PAYMENT_METHODS }: PaymentFieldsProps) {
+export default function PaymentFields({ lines, onChange, due, outgoing = false }: PaymentFieldsProps) {
   const left = due === null ? null : round2(due - linesTotal(lines));
 
   const update = (id: number, patch: Partial<PaymentLine>, refill = true) =>
@@ -57,7 +56,7 @@ export default function PaymentFields({ lines, onChange, due, outgoing = false, 
                   }}
                 >
                   <option value="">בחרי</option>
-                  {methods.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                 </select>
               </label>
               <label>

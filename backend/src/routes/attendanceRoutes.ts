@@ -19,7 +19,7 @@ import {
   approveRequest,
   rejectRequest,
   exportHours,
-  payEmployee,
+  paySalaries,
   updateSalaryPayment,
 } from "../controllers/attendanceController";
 
@@ -45,8 +45,8 @@ router.post("/punch-requests/:id/approve", approvePunch);
 router.delete("/punch-requests/:id", rejectPunch);
 router.post("/add-to-month", addHoursToMonth);
 router.get("/export", exportHours);
-router.post("/pay", payEmployee);
-router.patch("/pay/:id/payments/:index", updateSalaryPayment);
+router.post("/salaries", paySalaries);
+router.patch("/salaries/:id/payments/:index", updateSalaryPayment);
 router.put("/:id", updateAttendance);
 router.delete("/:id", deleteAttendance);
 

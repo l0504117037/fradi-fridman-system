@@ -7,7 +7,7 @@ import { calcSalary, round2, splitHours } from "../utils/salary";
 
 export const createEmployeeMonthly = async (req: Request, res: Response) => {
   try {
-    const { employee, salaryPaid = 0 } = req.body;
+    const { employee } = req.body;
     const { studioHours, handworkHours } = splitHours(req.body);
 
     const emp = await Employee.findById(employee);
@@ -21,7 +21,7 @@ export const createEmployeeMonthly = async (req: Request, res: Response) => {
       handworkHours,
       hoursWorked: round2(studioHours + handworkHours),
       salaryDue,
-      salaryPaid,
+      salaryPaid: 0, // תשלומים נרשמים רק במסך המשכורות
       date: req.body.date || new Date(),
     });
 
@@ -87,7 +87,7 @@ export const createEmployeeMonthly = async (req: Request, res: Response) => {
 
 export const updateEmployeeMonthly = async (req: Request, res: Response) => {
   try {
-    const { employeeId, date, hoursWorked, studioHours, handworkHours, salaryPaid } = req.body;
+    const { employeeId, date, hoursWorked, studioHours, handworkHours } = req.body;
 
     if (!employeeId || !date) {
       return res.status(400).json({ error: "employeeId and date are required" });
@@ -123,12 +123,6 @@ export const updateEmployeeMonthly = async (req: Request, res: Response) => {
       record.handworkHours = hours.handworkHours;
       record.hoursWorked = round2(hours.studioHours + hours.handworkHours);
       record.salaryDue = calcSalary(emp, hours.studioHours, hours.handworkHours); // חישוב salaryDue אוטומטי
-    }
-
-    // עדכון salaryPaid אם נשלח
-    if (salaryPaid !== undefined) {
-      if (hasPayments(record)) return res.status(409).json({ error: "יש תשלומים רשומים. יש לתקן אותם ברשימת התשלומים" });
-      record.salaryPaid = salaryPaid;
     }
 
     await record.save();

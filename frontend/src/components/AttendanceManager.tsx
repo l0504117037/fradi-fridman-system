@@ -5,11 +5,10 @@ import { Link } from "react-router-dom";
 import {
   formatDateKey, formatHebrewDate, formatHoursAmount, formatIsraelTime, formatMonthLabel, getCurrentMonthKey, shiftMonthKey,
 } from "../utils/date";
-import { money, round2 } from "../utils/payments";
+import { round2 } from "../utils/payments";
 import AttendanceDays from "./AttendanceDays";
 import HoursRangeForm from "./HoursRangeForm";
 import Modal from "./Modal";
-import PaySalaryModal from "./PaySalaryModal";
 
 const WORK_LABELS: Record<WorkType, string> = { studio: "סטודיו", handwork: "עבודות יד" };
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -51,7 +50,6 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
   const [rejecting, setRejecting] = useState<PendingItem | null>(null);
   const [approving, setApproving] = useState(false);
   const [day, setDay] = useState<{ employee: string; date: string } | null>(null);
-  const [paying, setPaying] = useState<AttendanceSummary | null>(null);
   const [exporting, setExporting] = useState<AttendanceSummary | null>(null);
   const requestId = useRef(0);
 
@@ -92,7 +90,6 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
     setRejecting(null);
     setEditing(null);
     setDeleting(null);
-    setPaying(null);
     load();
   };
 
@@ -167,7 +164,7 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
             <table>
               <thead>
                 <tr>
-                  <th>עובדת</th><th>שעות סטודיו</th><th>שעות עבודות יד</th><th>מגיע לה</th><th>שולם</th><th>נשאר לשלם</th><th></th>
+                  <th>עובדת</th><th>שעות סטודיו</th><th>שעות עבודות יד</th><th>סה"כ שעות</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -175,29 +172,21 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
                   <tr key={s.employee}>
                     <td>
                       <Link className="link-btn" to={`/employees/${s.employee}`}>{s.name}</Link>
-                      {s.missingHandworkRate && <div className="error">לא הוגדר שכר לעבודות יד</div>}
-                      {s.replacedHours !== null && (
-                        <div className="error">בכרטיס רשומות {formatHoursAmount(s.replacedHours)} שעות, שונה מהשעון</div>
+                      {s.cardHours !== null && (
+                        <div className="error">בכרטיס רשומות {formatHoursAmount(s.cardHours)} שעות, שונה מהשעון</div>
                       )}
                     </td>
                     <td>{formatHoursAmount(s.studioHours)}</td>
                     <td>{formatHoursAmount(s.handworkHours)}</td>
-                    <td>{money(s.due)}</td>
-                    <td>{money(s.paid)}</td>
-                    <td>
-                      {s.remaining > 0 ? <strong className="amount-remaining">{money(s.remaining)}</strong>
-                        : s.remaining < 0 ? <span className="amount-upcoming">שולם {money(-s.remaining)} יותר</span>
-                        : s.due > 0 ? <span className="tag-paid">שולם</span> : "—"}
-                    </td>
+                    <td><strong>{formatHoursAmount(round2(s.studioHours + s.handworkHours))}</strong></td>
                     <td>
                       <div className="row-actions">
-                        {s.remaining > 0 && <button className="btn" onClick={() => setPaying(s)}>תשלום</button>}
                         <button className="link-btn" onClick={() => setExporting(s)}>אקסל</button>
                       </div>
                     </td>
                   </tr>
                 ))}
-                {summaries.length === 0 && <tr><td colSpan={7}>אין עדיין עובדות</td></tr>}
+                {summaries.length === 0 && <tr><td colSpan={5}>אין עדיין עובדות</td></tr>}
               </tbody>
             </table>
           </div>
@@ -268,13 +257,6 @@ export default function AttendanceManager({ onRequests }: { onRequests?: (count:
             >
               <p>למחוק את הרישום של {nameOf(deleting.employee)} מתאריך {formatDateKey(deleting.date)}?</p>
             </ConfirmModal>
-          )}
-
-          {paying && (
-            <PaySalaryModal
-              summary={paying} month={month} onClose={() => setPaying(null)} onDone={closeAndReload}
-              onPay={(payments) => attendanceApi.pay(paying.employee, month, payments)}
-            />
           )}
 
           {exporting && (

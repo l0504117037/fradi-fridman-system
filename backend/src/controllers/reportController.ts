@@ -225,17 +225,16 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
     // עובדות: שכר לתשלום vs ששולם לפי חודש
     const employeeMonthlyData = await EmployeeMonthly.find()
       .populate<{ employee: { firstName: string; lastName: string; hourlyRate: number } }>("employee")
-      .select("employee date hoursWorked salaryDue salaryPaid payments");
+      .select("employee date hoursWorked salaryPaid payments");
     const employeesMap = new Map<string, MonthlySummaryEntry>();
     for (const em of employeeMonthlyData) {
       const emp = em.employee as any;
       const name = emp ? `${emp.firstName} ${emp.lastName}` : "לא ידוע";
       const entry = getEntry(employeesMap, monthKey(em.date), name, emp?.hourlyRate ?? 0);
       entry.quantity = round2(entry.quantity + em.hoursWorked);
-      entry.totalPrice = round2(entry.totalPrice + em.salaryDue);
+      entry.totalPrice = round2(entry.totalPrice + em.salaryPaid); // לפי התלוש, לא לפי השעות
       // כל תשלום בחודש שבו שולם. סכומים ישנים בלי תאריך תשלום נספרים בחודש העבודה
       entry.received = round2(entry.received + em.salaryPaid - activeSum(em.payments));
-      entry.unsettled = round2(entry.unsettled + em.salaryDue - em.salaryPaid);
       addPayments(employeesMap, name, emp?.hourlyRate ?? 0, em.payments, monthKey(em.date));
     }
 

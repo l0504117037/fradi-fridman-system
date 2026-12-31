@@ -4,6 +4,7 @@ import Attendance, { IAttendance } from "../models/Attendance";
 import Employee, { IEmployee } from "../models/Employee";
 import EmployeeMonthly, { IEmployeeMonthly } from "../models/EmployeeMonthly";
 import HoursRequest from "../models/HoursRequest";
+import { IPayment } from "../models/Payment";
 import PunchRequest from "../models/PunchRequest";
 import { buildAttendanceSheet, periodLabel } from "../utils/attendanceSheet";
 import { israelDateKey, israelTimeToDate } from "../utils/date";
@@ -81,6 +82,7 @@ const sendStatus = async (employee: IEmployee, res: Response, month = israelDate
     HoursRequest.find({ employee: employee._id }).sort({ date: -1 }),
     PunchRequest.find({ employee: employee._id }).sort({ date: -1 }),
   ]);
+  const { studioHours, handworkHours } = await summarizeMonth(employee, month, entries);
 
   res.json({
     name: fullName(employee),
@@ -88,7 +90,7 @@ const sendStatus = async (employee: IEmployee, res: Response, month = israelDate
     month,
     openSince: openEntries.find((e) => e.date === today)?.clockIn ?? null,
     openEntries,
-    summary: await summarizeMonth(employee, month, entries),
+    summary: { studioHours, handworkHours }, // בלי סכומי כסף: הסכום הנכון נמצא בתלוש
     email: employee.email ? maskEmail(employee.email) : null,
     requests,
     punchRequests,
@@ -373,7 +375,7 @@ const sumHours = (entries: { workType: string; hours: number; isOpen: boolean }[
   return { studioHours: sum("studio"), handworkHours: sum("handwork") };
 };
 
-// מה מגיע לעובדת על החודש. אם אין רישומים בשעון, לפי מה שנרשם ידנית בכרטיס שלה
+// השעות של החודש, וכמה הן שוות לפי השכר לשעה. אם אין רישומים בשעון, לפי מה שנרשם ידנית בכרטיס שלה
 const monthDue = (employee: IEmployee, entries: IAttendance[], monthly: IEmployeeMonthly | null) => {
   if (entries.some((e) => !e.isOpen)) {
     const hours = sumHours(entries);
@@ -396,24 +398,24 @@ const syncMonthly = async (employeeId: unknown, month: string): Promise<void> =>
   });
 };
 
-// סיכום של עובדת לחודש אחד. אותם מספרים למנהלת ולעובדת עצמה
+// סיכום של עובדת לחודש אחד. אותן שעות למנהלת ולעובדת עצמה
 const summarizeMonth = async (employee: IEmployee, month: string, own: IAttendance[]) => {
   const monthly = await findMonthly(employee._id, month);
   const { studioHours, handworkHours, due } = monthDue(employee, own, monthly);
-  const paid = monthly?.salaryPaid ?? 0;
   const manual = monthly && !monthly.fromClock ? splitHours(monthly) : null;
   return {
     employee: employee._id,
     name: fullName(employee),
     studioHours,
     handworkHours,
-    due,
-    paid,
-    remaining: round2(due - paid),
+    due, // לפי שעות, רק להשוואה לתלוש
+    paid: monthly?.salaryPaid ?? 0,
+    recordId: monthly?._id ?? null,
+    payments: monthly?.payments ?? [],
     openCount: own.filter((e) => e.isOpen).length,
     missingHandworkRate: handworkHours > 0 && !employee.handworkRate,
-    // שעות שהוקלדו בכרטיס ושונות מהשעון. בתשלום הן יוחלפו בשעות מהשעון
-    replacedHours: manual && (manual.studioHours !== studioHours || manual.handworkHours !== handworkHours)
+    // שעות שהוקלדו בכרטיס ושונות מהשעון
+    cardHours: manual && (manual.studioHours !== studioHours || manual.handworkHours !== handworkHours)
       ? round2(manual.studioHours + manual.handworkHours)
       : null,
   };
@@ -560,49 +562,62 @@ const checked = <T>(fn: () => T): T => {
 
 const CHANGED = "הנתונים השתנו בינתיים. יש לרענן ולנסות שוב";
 
-// תשלום לעובדת על חודש עבודה. השעות נלקחות מהשעון, או מהכרטיס כשמשלמים משם (fromCard)
-// body: { employee, month, payments: [{ method, amount, date }], fromCard? }
-export const payEmployee = handle(async (req, res) => {
+// רישום המשכורות של כמה עובדות ביחד, לפי הסכום שבתלוש. התשלום לא משנה שעות.
+// body: { month, payments: [{ employee, amount, method, date, expectedPaid }] }
+// expectedPaid = כמה היה רשום ששולם כשהמסך נפתח, כדי ששליחה כפולה לא תירשם פעמיים
+export const paySalaries = handle(async (req, res) => {
   const month = parseMonth(req.body?.month);
-  const employee = await findEmployee(req.body?.employee);
-  const monthly = await findMonthly(employee._id, month);
-  const byCard = req.body?.fromCard === true && monthly !== null && !monthly.fromClock;
-  const entries = byCard ? [] : await Attendance.find({ employee: employee._id, date: { $regex: `^${month}` } });
-  const { studioHours, handworkHours, due } = monthDue(employee, entries, monthly);
-  const existing = monthly?.payments ?? [];
-  const paid = monthly?.salaryPaid ?? 0;
-  const undocumented = round2(paid - activeSum(existing)); // סכומים ישנים בלי פירוט
-  const added = checked(() => {
-    const payments = Array.isArray(req.body?.payments) ? req.body.payments : [];
-    const list = buildPayments({ payments }, round2(due - undocumented), undefined, existing);
-    if (!list.length) throw new Error("יש להזין תשלום");
-    return list;
-  });
+  const rows: unknown = req.body?.payments;
+  if (!Array.isArray(rows) || rows.length === 0) throw new HttpError(400, "יש להזין תשלום");
 
-  const values = {
-    studioHours,
-    handworkHours,
-    hoursWorked: round2(studioHours + handworkHours),
-    salaryDue: due,
-    salaryPaid: round2(paid + activeSum(added)),
-    fromClock: entries.some((e) => !e.isOpen),
-  };
+  // בודקים את כולן לפני ששומרים, כדי ששגיאה בשורה אחת לא תשאיר חצי רשימה
+  const checkedRows = await Promise.all(rows.map(async (row) => {
+    const employee = await findEmployee(row?.employee);
+    if (typeof row.expectedPaid !== "number") throw new HttpError(400, CHANGED);
+    const [payment] = checked(() =>
+      buildPayments({ payments: [{ method: row.method, amount: row.amount, date: parseDateKey(row.date) }] }, Infinity));
+    return { employee, payment, expectedPaid: row.expectedPaid as number };
+  }));
+  if (new Set(checkedRows.map((r) => String(r.employee._id))).size !== checkedRows.length) {
+    throw new HttpError(400, "אותה עובדת מופיעה פעמיים");
+  }
+
+  const results = await Promise.all(checkedRows.map(async ({ employee, payment, expectedPaid }) => ({
+    employee: employee._id,
+    saved: await addSalaryPayment(employee, month, payment, expectedPaid),
+  })));
+  res.json({ results });
+});
+
+// מחזיר false אם בינתיים נרשם תשלום אחר
+const addSalaryPayment = async (
+  employee: IEmployee, month: string, payment: IPayment, expectedPaid: number
+): Promise<boolean> => {
+  const monthly = await findMonthly(employee._id, month);
+  if (monthly) {
+    if (monthly.salaryPaid !== expectedPaid) return false;
+    const saved = await EmployeeMonthly.updateOne(
+      { _id: monthly._id, salaryPaid: expectedPaid, [`payments.${monthly.payments.length}`]: { $exists: false } },
+      { $set: { salaryPaid: round2(expectedPaid + payment.amount) }, $push: { payments: payment } }
+    );
+    return saved.modifiedCount === 1;
+  }
+  if (expectedPaid !== 0) return false;
+  const entries = await Attendance.find({ employee: employee._id, date: { $regex: `^${month}` } });
+  const { studioHours, handworkHours, due } = monthDue(employee, entries, null);
   try {
-    // העדכון עובר רק אם אף אחד לא שילם בינתיים, כדי שלחיצה כפולה לא תירשם פעמיים
-    const saved = monthly
-      ? await EmployeeMonthly.findOneAndUpdate(
-          { _id: monthly._id, salaryPaid: paid, [`payments.${existing.length}`]: { $exists: false } },
-          { $set: values, $push: { payments: { $each: added } } },
-          { new: true }
-        )
-      : await EmployeeMonthly.create({ employee: employee._id, date: new Date(`${month}-01`), ...values, payments: added });
-    if (!saved) throw new HttpError(409, CHANGED);
-    res.status(201).json(saved);
+    // fromClock: שעות שיתווספו אחרי התשלום ימשיכו להתעדכן ברשומה
+    await EmployeeMonthly.create({
+      employee: employee._id, date: new Date(`${month}-01`), studioHours, handworkHours,
+      hoursWorked: round2(studioHours + handworkHours), salaryDue: due,
+      salaryPaid: payment.amount, payments: [payment], fromClock: true,
+    });
+    return true;
   } catch (err) {
-    if ((err as { code?: number })?.code === 11000) throw new HttpError(409, CHANGED);
+    if ((err as { code?: number })?.code === 11000) return false;
     throw err;
   }
-});
+};
 
 // תיקון תשלום שכבר נרשם, או סימון שלא עבר
 export const updateSalaryPayment = handle(async (req, res) => {
@@ -612,7 +627,7 @@ export const updateSalaryPayment = handle(async (req, res) => {
   const before = activeSum(monthly.payments);
   const paid = monthly.salaryPaid;
   const undocumented = round2(paid - before);
-  checked(() => patchPayment(monthly.payments, Number(req.params.index), req.body ?? {}, round2(monthly.salaryDue - undocumented)));
+  checked(() => patchPayment(monthly.payments, Number(req.params.index), req.body ?? {}, Infinity));
   const payments = monthly.payments;
   const saved = await EmployeeMonthly.findOneAndUpdate(
     { _id: monthly._id, updatedAt: monthly.get("updatedAt") },
