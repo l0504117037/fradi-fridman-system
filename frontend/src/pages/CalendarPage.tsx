@@ -47,6 +47,11 @@ export default function CalendarPage() {
   const selected = isWeek ? requested : skipSaturday(requested, 1);
   const weekStart = getWeekStart(selected);
   const weekKey = formatDateISO(weekStart);
+  // כשמסתכלים על יום או שבוע אחר, הכפתור "היום" מודגש
+  const today = parseDay(todayKey)!;
+  const isCurrent = isWeek
+    ? weekKey === formatDateISO(getWeekStart(today))
+    : formatDateISO(selected) === formatDateISO(skipSaturday(today, 1));
 
   const show = (date: Date | null, week = isWeek) => {
     const params: Record<string, string> = {};
@@ -188,8 +193,8 @@ export default function CalendarPage() {
     <div className="page">
       <div className="calendar-header">
         <div className="calendar-views" role="group" aria-label="תצוגת הלוח">
-          <button className={isWeek ? undefined : "active"} aria-pressed={!isWeek} onClick={() => show(selected, false)}>יום</button>
-          <button className={isWeek ? "active" : undefined} aria-pressed={isWeek} onClick={() => show(selected, true)}>שבוע</button>
+          <button className={isWeek ? undefined : "active"} aria-pressed={!isWeek} onClick={() => show(selected, false)}>לוח יומי</button>
+          <button className={isWeek ? "active" : undefined} aria-pressed={isWeek} onClick={() => show(selected, true)}>לוח שבועי</button>
         </div>
         <button onClick={() => move(-1)}>&larr; {isWeek ? "שבוע קודם" : "יום קודם"}</button>
         <h2>
@@ -229,7 +234,7 @@ export default function CalendarPage() {
             {filterName && <button className="search-reset" onClick={() => setFilterName("")}>✕</button>}
           </div>
           <button onClick={() => move(1)}>{isWeek ? "שבוע הבא" : "יום הבא"} &rarr;</button>
-          <button onClick={() => show(null)}>היום</button>
+          <button className={isCurrent ? "today-btn" : "today-btn today-btn--away"} title={isCurrent ? undefined : "חזרה להיום"} onClick={() => show(null)}>היום</button>
         </div>
       </div>
 

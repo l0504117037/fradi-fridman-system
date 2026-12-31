@@ -13,7 +13,7 @@ export const kindLabel = (kind: LineKind): string => LINE_KINDS.find((k) => k.va
 export const isStocked = (kind: LineKind): boolean => kind === "Wig" || kind === "Product";
 
 export const describeLine = (line: LineItem): string => {
-  const name = line.kind === "Product" ? line.description : `${kindLabel(line.kind)}: ${line.description}`;
+  const name = line.kind === "Product" ? `${line.description}${line.noStock ? " (בלי מלאי)" : ""}` : `${kindLabel(line.kind)}: ${line.description}`;
   return line.quantity > 1 ? `${line.quantity} × ${name}` : name;
 };
 

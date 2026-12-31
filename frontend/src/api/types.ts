@@ -80,7 +80,45 @@ export interface LineItem {
   description: string;
   quantity: number;
   unitPrice: number;
+  noStock?: boolean; // נקנה או הוחזר בלי לשנות את המלאי
+  warrantyEnd?: string;
   loan?: string;
+}
+
+// מכירה ממסך המוצרים
+export interface ProductSale {
+  _id: string;
+  customer?: Pick<Customer, "_id" | "firstname" | "lastname"> | null;
+  buyerName?: string;
+  items: LineItem[];
+  totalPrice: number;
+  date: string;
+  payments: Payment[];
+  note?: string;
+}
+
+// כמה נקנה וכמה נמכר ממוצר בחודש אחד
+export interface ProductStat {
+  product: string;
+  month: string; // YYYY-MM
+  bought: number;
+  boughtAmount: number;
+  sold: number;
+  soldAmount: number;
+}
+
+// שיער שנלקח מספק בקומיסיון
+export interface Consignment {
+  _id: string;
+  description: string;
+  grams: number;
+  price: number;
+  per: 1 | 100 | 1000; // המחיר הוא לכמה גרם
+  takenAt: string;
+  status: "out" | "closed";
+  returnedGrams?: number;
+  closedAt?: string;
+  purchase?: string;
 }
 
 export interface Expense {
@@ -187,7 +225,7 @@ export interface Customer {
 }
 
 export interface HistoryItem {
-  kind: "purchase" | "service";
+  kind: "purchase" | "service" | "sale"; // sale = מכירה ממסך המוצרים
   _id: string;
   date: string;
   paid: number; // נכנס עד היום
@@ -199,6 +237,8 @@ export interface HistoryItem {
   item?: Product | Wig;
   totalPrice?: number;
   warrantyEnd?: string;
+  // sale-only fields
+  items?: LineItem[];
   // service-only fields
   service?: ServiceItem;
   price?: number;

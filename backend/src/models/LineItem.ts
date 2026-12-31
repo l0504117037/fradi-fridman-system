@@ -11,6 +11,8 @@ export interface ILineItem {
   description: string;
   quantity: number;
   unitPrice: number;
+  noStock?: boolean; // מוצר שנקנה או הוחזר בלי לשנות את המלאי
+  warrantyEnd?: Date;
   loan?: Types.ObjectId; // פאה שהייתה אצל הפאנית לניסיון לפני שנמכרה
 }
 
@@ -21,6 +23,8 @@ export const LineItemSchema: Schema = new Schema(
     description: { type: String, required: true, trim: true },
     quantity: { type: Number, required: true, min: 1 },
     unitPrice: { type: Number, required: true, min: 0 },
+    noStock: { type: Boolean },
+    warrantyEnd: { type: Date },
     loan: { type: Schema.Types.ObjectId, ref: "HairdresserLoan" },
   },
   { _id: false }

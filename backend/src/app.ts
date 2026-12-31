@@ -5,6 +5,7 @@ import cors from "cors";
 import testRoutes from "./routes/tast.route";
 import customerRoutes from "./routes/customerRoutes";
 import productRoutes from "./routes/productRoutes";
+import productSaleRoutes from "./routes/productSaleRoutes";
 import employeeRoutes from "./routes/employeeRoutes";
 import employeeMonthlyRoutes from "./routes/employeeMonthlyRoutes";
 import supplierRoutes from "./routes/supplierRoutes";
@@ -37,6 +38,7 @@ app.use("/api/attendance", authMiddleware, attendanceRoutes);
 // reduced list, for the calendar's item picker)
 app.use("/api", testRoutes);
 app.use("/api/products", authMiddleware, managerOrListOnly, productRoutes);
+app.use("/api/product-sales", authMiddleware, requireRole("manager"), productSaleRoutes);
 // Customers — read access for any authenticated role (needed for the calendar's
 // customer picker); write access is restricted per-route inside customerRoutes.
 app.use("/api/customers", authMiddleware, customerRoutes);

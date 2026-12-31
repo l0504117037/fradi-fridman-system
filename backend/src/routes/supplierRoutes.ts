@@ -10,6 +10,13 @@ import {
   updateTransactionPayment,
   deletePurchase,
 } from "../controllers/supplierController";
+import {
+  addConsignments,
+  deleteConsignment,
+  getConsignments,
+  reopenConsignment,
+  settleConsignments,
+} from "../controllers/consignmentController";
 
 const router = Router();
 
@@ -24,5 +31,12 @@ router.post("/:id/transactions", addTransaction);
 router.post("/:id/transactions/:transactionId/payments", addPurchasePayment);
 router.patch("/:id/transactions/:transactionId/payments/:index", updateTransactionPayment);
 router.delete("/:id/transactions/:transactionId", deletePurchase);
+
+// שיער בקומיסיון
+router.get("/:id/consignments", getConsignments);
+router.post("/:id/consignments", addConsignments);
+router.post("/:id/consignments/settle", settleConsignments);
+router.post("/:id/consignments/:consignmentId/reopen", reopenConsignment);
+router.delete("/:id/consignments/:consignmentId", deleteConsignment);
 
 export default router;

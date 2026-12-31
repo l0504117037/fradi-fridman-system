@@ -3,6 +3,7 @@ import { buildPayments, buildPaymentsToAdd, hasPayments, patchPayment, summarize
 import { Request, Response } from "express";
 import Customer from "../models/Customer";
 import Product from "../models/Product";
+import ProductSale from "../models/ProductSale";
 import Wig from "../models/Wig";
 import Service from "../models/Service";
 import Appointment from "../models/Appointment";
@@ -76,6 +77,9 @@ export const deleteCustomer = async (req: Request, res: Response) => {
     if (customer.purchases.some(hasPayments) || customer.services.some(hasPayments)) {
       return res.status(409).json({ error: "אי אפשר למחוק לקוחה שכבר שילמה" });
     }
+    const sales = await ProductSale.find({ customer: customer._id }).select("payments");
+    if (sales.some(hasPayments)) return res.status(409).json({ error: "אי אפשר למחוק לקוחה שכבר שילמה" });
+    if (sales.length) return res.status(409).json({ error: "יש ללקוחה מכירת מוצרים. יש למחוק קודם את המכירה בכרטיס שלה" });
     await customer.deleteOne();
     res.json({ message: "Customer deleted" });
   } catch (err: unknown) {
@@ -363,7 +367,24 @@ export const getCustomerHistory = async (req: Request, res: Response) => {
       };
     });
 
-    const history = [...purchases, ...services].sort(
+    // מכירות ממסך המוצרים
+    const sales = (await ProductSale.find({ customer: customer._id })).map((s) => {
+      const { received, upcoming, unsettled } = summarizePayments(s.payments, s.totalPrice);
+      return {
+        kind: "sale" as const,
+        _id: s._id,
+        items: s.items,
+        totalPrice: s.totalPrice,
+        paid: received,
+        upcoming,
+        balance: unsettled,
+        payments: s.payments,
+        date: s.date,
+        note: s.note,
+      };
+    });
+
+    const history = [...purchases, ...services, ...sales].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
     );
 

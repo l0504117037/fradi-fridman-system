@@ -1,5 +1,5 @@
 import { api } from "./client";
-import { LineKind, PaymentInput, PaymentPatch, Supplier } from "./types";
+import { Consignment, LineKind, PaymentInput, PaymentPatch, Supplier } from "./types";
 
 export interface PurchaseLineInput {
   kind: LineKind;
@@ -17,6 +17,7 @@ export interface PurchaseLineInput {
   };
   productId?: string;
   product?: { type: string; price: number; warrantyTime: number };
+  noStock?: boolean;
 }
 
 export interface ReturnLineInput {
@@ -26,6 +27,7 @@ export interface ReturnLineInput {
   description?: string;
   wigId?: string;
   productId?: string;
+  noStock?: boolean;
 }
 
 export type SupplierTransactionInput = { date: string; note?: string } & (
@@ -54,4 +56,16 @@ export const suppliersApi = {
     api.patch<Supplier>(`/suppliers/${id}/transactions/${transactionId}/payments/${index}`, patch),
   deletePurchase: (id: string, transactionId: string) =>
     api.delete<Supplier>(`/suppliers/${id}/transactions/${transactionId}`),
+
+  consignments: (id: string) => api.get<Consignment[]>(`/suppliers/${id}/consignments`),
+  addConsignments: (id: string, data: { date: string; items: Pick<Consignment, "description" | "grams" | "price" | "per">[] }) =>
+    api.post<Consignment[]>(`/suppliers/${id}/consignments`, data),
+  settleConsignments: (
+    id: string,
+    data: { date: string; items: { id: string; returnedGrams: number }[]; payments: PaymentInput[]; note?: string }
+  ) => api.post<{ amount: number }>(`/suppliers/${id}/consignments/settle`, data),
+  reopenConsignment: (id: string, consignmentId: string) =>
+    api.post<Consignment>(`/suppliers/${id}/consignments/${consignmentId}/reopen`),
+  deleteConsignment: (id: string, consignmentId: string) =>
+    api.delete(`/suppliers/${id}/consignments/${consignmentId}`),
 };

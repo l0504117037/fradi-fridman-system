@@ -3,6 +3,7 @@ import Customer from "../models/Customer";
 import Product, { IProduct } from "../models/Product";
 import Wig, { IWig } from "../models/Wig";
 import Service, { IService } from "../models/Service";
+import ProductSale from "../models/ProductSale";
 import Supplier from "../models/Supplier";
 import EmployeeMonthly from "../models/EmployeeMonthly";
 import { round2 } from "../utils/salary";
@@ -148,6 +149,9 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
       }
     }
 
+    const productSales = await ProductSale.find();
+    for (const sale of productSales) for (const item of sale.items) productIds.add(String(item.refs[0]));
+
     const [products, wigs, services] = await Promise.all([
       Product.find({ _id: { $in: Array.from(productIds) } }).select("type price"),
       Wig.find({ _id: { $in: Array.from(allWigIds).filter((id) => id !== "undefined") } }).select("name price category"),
@@ -187,6 +191,15 @@ export const getMonthlySummary = async (_req: Request, res: Response) => {
         const unitPrice = ref?.price ?? 0;
         addEntry(servicesMap, monthKey(record.date), serviceName, unitPrice, record.price, record.payments);
       }
+    }
+
+    // מכירות ממסך המוצרים
+    for (const sale of productSales) {
+      const payments = splitPayments(sale.payments, sale.items.map(lineTotal));
+      sale.items.forEach((item, i) => {
+        const ref = productMap.get(String(item.refs[0]));
+        addEntry(productsMap, monthKey(sale.date), ref?.type ?? item.description, ref?.price ?? 0, lineTotal(item), payments[i], item.quantity);
+      });
     }
 
     // פאניות: כל שורה במכירה נספרת לפי הסוג שלה, עם החלק שלה בתשלומים
@@ -372,12 +385,13 @@ const summarizePeriods = (sales: Sale[], expenses: ExpenseItem[], keyLength: 7 |
 export const getYearlySummary = async (_req: Request, res: Response) => {
   try {
     await recordDueExpenses();
-    const [customers, hairdresserSales, suppliers, employeeMonthly, fixedExpenses] = await Promise.all([
+    const [customers, hairdresserSales, suppliers, employeeMonthly, fixedExpenses, productSales] = await Promise.all([
       Customer.find().select("purchases services"),
       HairdresserSale.find(),
       Supplier.find().select("name transactions"),
       EmployeeMonthly.find().select("date salaryPaid payments"),
       Expense.find({ skipped: { $ne: true } }).select("name payments"),
+      ProductSale.find().select("date totalPrice payments"),
     ]);
 
     const wigIds = new Set<string>(
@@ -403,6 +417,9 @@ export const getYearlySummary = async (_req: Request, res: Response) => {
         label: item.kind === "Wig" ? `פאות פאניות - ${catLabel(item.refs[0])}` : `פאניות - ${KIND_LABELS[item.kind]}`,
         total: lineTotal(item),
       })) });
+
+    for (const s of productSales)
+      sales.push({ date: s.date, total: s.totalPrice, payments: s.payments, parts: [{ label: "מוצרים", total: s.totalPrice }] });
 
     // הוצאות: תשלומים לספקים, הוצאות שוטפות, ושכר ששולם בפועל
     const expenses: ExpenseItem[] = [];

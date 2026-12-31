@@ -2,9 +2,10 @@ import { FormEvent, Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { productsApi } from "../api/products";
 import { PurchaseLineInput, ReturnLineInput, suppliersApi } from "../api/suppliers";
-import { LineKind, Product, Supplier, SupplierTransaction, Wig } from "../api/types";
+import { Consignment, LineKind, Product, Supplier, SupplierTransaction, Wig } from "../api/types";
 import { wigsApi } from "../api/wigs";
 import AddPaymentModal from "../components/AddPaymentModal";
+import ConsignmentPanel from "../components/ConsignmentPanel";
 import Modal from "../components/Modal";
 import PaymentFields from "../components/PaymentFields";
 import PaymentsTable from "../components/PaymentsTable";
@@ -22,6 +23,7 @@ export default function SupplierDetailPage() {
   const [supplier, setSupplier] = useState<Supplier | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [wigs, setWigs] = useState<Wig[]>([]);
+  const [consignments, setConsignments] = useState<Consignment[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -34,10 +36,13 @@ export default function SupplierDetailPage() {
     setLoading(true);
     setError("");
     try {
-      const [s, p, w] = await Promise.all([suppliersApi.get(id), productsApi.list(), wigsApi.list()]);
+      const [s, p, w, c] = await Promise.all([
+        suppliersApi.get(id), productsApi.list(), wigsApi.list(), suppliersApi.consignments(id),
+      ]);
       setSupplier(s);
       setProducts(p);
       setWigs(w);
+      setConsignments(c);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -59,7 +64,7 @@ export default function SupplierDetailPage() {
   const closeAndReload = () => { setModal(null); setPaying(null); load(); };
 
   const handleDelete = async (t: SupplierTransaction) => {
-    if (!window.confirm("למחוק את הקנייה? מה שנכנס ממנה למלאי יירד.")) return;
+    if (!window.confirm("למחוק את הקנייה? מה שנכנס ממנה למלאי יירד, ושיער מקומיסיון יחזור להיות פתוח.")) return;
     setActionError("");
     try {
       await suppliersApi.deletePurchase(supplier._id, t._id);
@@ -106,8 +111,10 @@ export default function SupplierDetailPage() {
         </div>
       </div>
 
-      {actionError && <p className="error">{actionError}</p>}
+      <ConsignmentPanel supplierId={supplier._id} items={consignments} onChange={load} />
 
+      <h2>קניות, החזרות ותשלומים</h2>
+      {actionError && <p className="error">{actionError}</p>}
       <table>
         <thead>
           <tr>
@@ -199,12 +206,13 @@ interface PurchaseLine {
   category: Wig["category"];
   salePrice: number | "";
   warranty: number | "";
+  noStock: boolean; // מוצר שלא מוסיפים למלאי
 }
 
 let nextId = 1;
 const newPurchaseLine = (): PurchaseLine => ({
   id: nextId++, kind: "Wig", quantity: 1, unitPrice: "", description: "", itemId: "", name: "", code: "",
-  color: "", size: "", category: "standard", salePrice: "", warranty: "",
+  color: "", size: "", category: "standard", salePrice: "", warranty: "", noStock: false,
 });
 
 const toPurchaseInput = (l: PurchaseLine): PurchaseLineInput => {
@@ -222,9 +230,9 @@ const toPurchaseInput = (l: PurchaseLine): PurchaseLineInput => {
   }
   if (l.kind !== "Product") return { ...base, description: l.description };
   if (!l.itemId) throw new Error("יש לבחור מוצר");
-  if (l.itemId !== "new") return { ...base, productId: l.itemId };
-  if (l.salePrice === "") throw new Error("יש להזין מחיר מכירה למוצר החדש");
-  return { ...base, product: { type: l.name, price: Number(l.salePrice), warrantyTime: Number(l.warranty || 0) } };
+  const stock = { ...base, ...(l.noStock && { noStock: true }) };
+  if (l.itemId !== "new") return { ...stock, productId: l.itemId };
+  return { ...stock, product: { type: l.name, price: Number(l.salePrice), warrantyTime: Number(l.warranty || 0) } };
 };
 
 interface TransactionModalProps {
@@ -315,6 +323,21 @@ function PurchaseModal({ supplierId, products, wigs, onClose, onDone }: Transact
                   </label>
                 )}
 
+                {(l.kind === "Product" || l.kind === "other") && (
+                  <label>
+                    להוסיף למלאי?
+                    <select value={l.kind === "Product" && !l.noStock ? "yes" : "no"} onChange={(e) => {
+                      const yes = e.target.value === "yes";
+                      // "אחר" שנכנס למלאי הופך למוצר, עם השם שכבר נכתב
+                      if (l.kind === "other") { if (yes) update(l.id, { kind: "Product", itemId: "new", name: l.description, noStock: false }); }
+                      else update(l.id, { noStock: !yes });
+                    }}>
+                      <option value="yes">כן</option>
+                      <option value="no">לא, רק לרשום הוצאה</option>
+                    </select>
+                  </label>
+                )}
+
                 {isNewItem && (
                   <label>
                     {l.kind === "Wig" ? "שם / דגם" : "שם המוצר"}
@@ -366,8 +389,8 @@ function PurchaseModal({ supplierId, products, wigs, onClose, onDone }: Transact
                 {isNewItem && (
                   <div className="form-row">
                     <label>
-                      מחיר מכירה
-                      <input type="number" min="0" step="0.01" inputMode="decimal" value={l.salePrice} required
+                      {l.kind === "Wig" ? "מחיר מכירה" : "מחיר מכירה (לא חובה)"}
+                      <input type="number" min="0" step="0.01" inputMode="decimal" value={l.salePrice} required={l.kind === "Wig"}
                         onChange={(e) => update(l.id, { salePrice: numberOrEmpty(e.target.value) })} />
                     </label>
                     <label>
@@ -381,7 +404,7 @@ function PurchaseModal({ supplierId, products, wigs, onClose, onDone }: Transact
                 {l.kind === "Wig" && Number(l.quantity) > 1 && (
                   <p className="muted">ייפתחו {l.quantity} פאות נפרדות, ולכל אחת קוד משלה.</p>
                 )}
-                {!isStocked(l.kind) && <p className="muted">נרשם כהוצאה בלבד, בלי מלאי.</p>}
+                {(!isStocked(l.kind) || l.noStock) && <p className="muted">נרשם כהוצאה בלבד, בלי מלאי.</p>}
                 {lines.length > 1 && (
                   <button type="button" className="link-btn link-btn-danger" onClick={() => setLines(lines.filter((x) => x.id !== l.id))}>
                     הסרת השורה
@@ -414,9 +437,10 @@ interface ReturnLine {
   description: string;
   quantity: number | "";
   unitPrice: number | "";
+  noStock: boolean; // מוצר שלא היה במלאי
 }
 
-const newReturnLine = (): ReturnLine => ({ id: nextId++, kind: "Wig", itemId: "", description: "", quantity: 1, unitPrice: "" });
+const newReturnLine = (): ReturnLine => ({ id: nextId++, kind: "Wig", itemId: "", description: "", quantity: 1, unitPrice: "", noStock: false });
 
 function ReturnModal({ supplierId, products, wigs, onClose, onDone }: TransactionModalProps) {
   const [lines, setLines] = useState(() => [newReturnLine()]);
@@ -436,7 +460,7 @@ function ReturnModal({ supplierId, products, wigs, onClose, onDone }: Transactio
     kind: l.kind,
     quantity: Number(l.quantity),
     unitPrice: Number(l.unitPrice),
-    ...(l.kind === "Wig" ? { wigId: l.itemId } : l.kind === "Product" ? { productId: l.itemId } : { description: l.description }),
+    ...(l.kind === "Wig" ? { wigId: l.itemId } : l.kind === "Product" ? { productId: l.itemId, ...(l.noStock && { noStock: true }) } : { description: l.description }),
   });
 
   const handleSubmit = async (e: FormEvent) => {
@@ -486,10 +510,19 @@ function ReturnModal({ supplierId, products, wigs, onClose, onDone }: Transactio
               )}
               {l.kind === "Product" && (
                 <label>
+                  להוריד מהמלאי?
+                  <select value={l.noStock ? "no" : "yes"} onChange={(e) => update(l.id, { noStock: e.target.value === "no", itemId: "" })}>
+                    <option value="yes">כן</option>
+                    <option value="no">לא, הוא לא היה במלאי</option>
+                  </select>
+                </label>
+              )}
+              {l.kind === "Product" && (
+                <label>
                   איזה מוצר
                   <select value={l.itemId} required onChange={(e) => update(l.id, { itemId: e.target.value })}>
                     <option value="">בחרי</option>
-                    {products.filter((p) => p.quantity > 0).map((p) => <option key={p._id} value={p._id}>{p.type} ({p.quantity} במלאי)</option>)}
+                    {products.filter((p) => l.noStock || p.quantity > 0).map((p) => <option key={p._id} value={p._id}>{p.type} ({p.quantity} במלאי)</option>)}
                   </select>
                 </label>
               )}

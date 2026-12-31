@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { customersApi } from "../api/customers";
+import { productSalesApi } from "../api/productSales";
 import { CustomerHistory, HistoryItem, Product, Wig } from "../api/types";
 import AddPaymentModal from "../components/AddPaymentModal";
 import PaymentsTable from "../components/PaymentsTable";
 import { money, todayKey } from "../utils/payments";
-import { wigTitle } from "../utils/lines";
+import { describeLine, wigTitle } from "../utils/lines";
 import AppointmentActionModal from "../components/AppointmentActionModal";
 
 export default function CustomerDetailPage() {
@@ -65,6 +66,8 @@ export default function CustomerDetailPage() {
     try {
       if (item.kind === "purchase") {
         await customersApi.deletePurchase(customer._id, item._id);
+      } else if (item.kind === "sale") {
+        await productSalesApi.remove(item._id);
       } else {
         await customersApi.deleteServiceRecord(customer._id, item._id);
       }
@@ -115,12 +118,16 @@ export default function CustomerDetailPage() {
                 >
                   <td>{new Date(item.date).toLocaleDateString("he-IL")}</td>
                   <td>{kindLabel(item)}</td>
-                  <td>{itemName(item)}</td>
-                  <td>{money((item.kind === "purchase" ? item.totalPrice : item.price) ?? 0)}</td>
+                  <td>{item.kind === "sale" ? item.items?.map((line, i) => <div key={i}>{describeLine(line)}</div>) : itemName(item)}</td>
+                  <td>{money((item.kind === "service" ? item.price : item.totalPrice) ?? 0)}</td>
                   <td>{money(item.paid)}</td>
                   <td className="amount-upcoming">{money(item.upcoming)}</td>
                   <td className={item.balance > 0 ? "balance-positive" : "balance-zero"}>{money(item.balance)}</td>
-                  <td>{item.warrantyEnd ? new Date(item.warrantyEnd).toLocaleDateString("he-IL") : "-"}</td>
+                  <td>
+                    {item.kind === "sale"
+                      ? item.items?.map((line, i) => <div key={i}>{line.warrantyEnd ? new Date(line.warrantyEnd).toLocaleDateString("he-IL") : "-"}</div>)
+                      : item.warrantyEnd ? new Date(item.warrantyEnd).toLocaleDateString("he-IL") : "-"}
+                  </td>
                   <td>
                     {item.balance > 0 && (
                       <button className="link-btn" onClick={() => setPaymentTarget(item)}>
@@ -143,6 +150,8 @@ export default function CustomerDetailPage() {
                         onPatch={(index, patch) =>
                           item.kind === "purchase"
                             ? customersApi.updatePurchasePayment(customer._id, item._id, index, patch)
+                            : item.kind === "sale"
+                            ? productSalesApi.updatePayment(item._id, index, patch)
                             : customersApi.updateServicePayment(customer._id, item._id, index, patch)
                         }
                         onDone={load}
@@ -181,6 +190,8 @@ export default function CustomerDetailPage() {
           onSubmit={(payments) =>
             paymentTarget.kind === "purchase"
               ? customersApi.addPurchasePayment(customer._id, paymentTarget._id, payments)
+              : paymentTarget.kind === "sale"
+              ? productSalesApi.addPayment(paymentTarget._id, payments)
               : customersApi.addServicePayment(customer._id, paymentTarget._id, payments)
           }
           onClose={() => setPaymentTarget(null)}
@@ -196,6 +207,7 @@ export default function CustomerDetailPage() {
 
 function kindLabel(item: HistoryItem): string {
   if (item.kind === "service") return "שירות";
+  if (item.kind === "sale") return "מוצרים";
   return item.itemType === "Wig" ? "פאה" : "מוצר";
 }
 
@@ -205,5 +217,6 @@ function itemName(item: HistoryItem): string {
     if (!it) return "-";
     return item.itemType === "Wig" ? wigTitle(it as Wig) : (it as Product).type;
   }
+  if (item.kind === "sale") return item.items?.map(describeLine).join(", ") ?? "-";
   return item.service?.name ?? "-";
 }

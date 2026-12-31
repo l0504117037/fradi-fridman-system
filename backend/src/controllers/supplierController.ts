@@ -2,11 +2,14 @@ import { Request, Response } from "express";
 import { ILineItem } from "../models/LineItem";
 import Product from "../models/Product";
 import Supplier, { ISupplier, ISupplierTransaction } from "../models/Supplier";
+import SupplierConsignment from "../models/SupplierConsignment";
 import Wig, { IWig } from "../models/Wig";
 import { linesTotal, parseDescription, parseKind, parseQuantity, parseUnitPrice } from "../utils/lineItems";
 import { buildPayments, buildPaymentsToAdd, hasPayments, parseDateKey, patchPayment, summarizePayments } from "../utils/payments";
 import { round2 } from "../utils/salary";
+import { takeProduct, Undo, undoAll } from "../utils/stock";
 import { prepareWigs, temporaryCodes, wigLabel } from "../utils/wigs";
+import { reopenForPurchase } from "./consignmentController";
 
 const getErrorMessage = (err: unknown): string => {
   if (err instanceof Error) return err.message;
@@ -87,6 +90,9 @@ export const updateSupplier = async (req: Request, res: Response) => {
 // Delete
 export const deleteSupplier = async (req: Request, res: Response) => {
   try {
+    if (await SupplierConsignment.exists({ supplier: req.params.id, status: "out" })) {
+      return res.status(409).json({ error: "אי אפשר למחוק ספק שיש ממנו שיער בקומיסיון" });
+    }
     const deleted = await Supplier.findByIdAndDelete(req.params.id);
     if (!deleted) return res.status(404).json({ error: "Supplier not found" });
     res.json({ message: "Supplier deleted" });
@@ -94,8 +100,6 @@ export const deleteSupplier = async (req: Request, res: Response) => {
     res.status(500).json({ error: getErrorMessage(err) });
   }
 };
-
-type Undo = () => Promise<unknown>;
 
 interface PreparedLines {
   items: ILineItem[];
@@ -107,7 +111,7 @@ const requireLines = (value: unknown): any[] => {
   return value;
 };
 
-// שורות של קנייה: { kind, quantity, unitPrice, description?, wig?: פרטי הפאה, productId?, product?: מוצר חדש }
+// שורות של קנייה: { kind, quantity, unitPrice, description?, wig?: פרטי הפאה, productId?, product?: מוצר חדש, noStock? }
 const preparePurchase = async (lines: unknown, supplierId: unknown): Promise<PreparedLines> => {
   const items: ILineItem[] = [];
   const wigs: IWig[] = [];
@@ -131,14 +135,15 @@ const preparePurchase = async (lines: unknown, supplierId: unknown): Promise<Pre
       if (!product) {
         product = new Product({
           type: parseDescription(line.product?.type),
-          price: parseUnitPrice(line.product?.price),
+          price: parseUnitPrice(line.product?.price || 0), // בלי מחיר: מוצר לשימוש שלי
           warrantyTime: Number(line.product?.warrantyTime) || 0,
           quantity: 0,
         });
         newProducts.push(product);
       }
-      stock.push({ id: product._id, quantity });
-      items.push({ kind, refs: [product._id as any], description: product.type, quantity, unitPrice });
+      const noStock = line.noStock === true;
+      if (!noStock) stock.push({ id: product._id, quantity });
+      items.push({ kind, refs: [product._id as any], description: product.type, quantity, unitPrice, ...(noStock && { noStock }) });
     } else {
       items.push({ kind, refs: [], description: parseDescription(line.description), quantity, unitPrice });
     }
@@ -163,14 +168,7 @@ const preparePurchase = async (lines: unknown, supplierId: unknown): Promise<Pre
   };
 };
 
-// מוריד מהמלאי מוצרים ופאות, ונכשל אם הם כבר לא שם
-const takeProduct = async (id: unknown, quantity: number, undo: Undo[]) => {
-  const taken = await Product.findOneAndUpdate({ _id: id, quantity: { $gte: quantity } }, { $inc: { quantity: -quantity } });
-  if (!taken) throw new Error("אין מספיק יחידות מהמוצר במלאי");
-  undo.push(() => Product.updateOne({ _id: id }, { $inc: { quantity } }));
-};
-
-// שורות של החזרה: { kind, quantity, unitPrice, wigId? / productId? / description? }
+// שורות של החזרה: { kind, quantity, unitPrice, wigId? / productId? / description?, noStock? }
 const prepareReturn = async (lines: unknown, supplierId: unknown): Promise<PreparedLines> => {
   const items: ILineItem[] = [];
   for (const line of requireLines(lines)) {
@@ -184,7 +182,7 @@ const prepareReturn = async (lines: unknown, supplierId: unknown): Promise<Prepa
     } else if (kind === "Product") {
       const product = await Product.findById(line.productId);
       if (!product) throw new Error("יש לבחור מוצר");
-      items.push({ kind, refs: [product._id as any], description: product.type, quantity: parseQuantity(line.quantity), unitPrice });
+      items.push({ kind, refs: [product._id as any], description: product.type, quantity: parseQuantity(line.quantity), unitPrice, ...(line.noStock === true && { noStock: true }) });
     } else {
       items.push({ kind, refs: [], description: parseDescription(line.description), quantity: parseQuantity(line.quantity), unitPrice });
     }
@@ -199,16 +197,12 @@ const prepareReturn = async (lines: unknown, supplierId: unknown): Promise<Prepa
             { _id: id, quantity: 1 }, { $set: { quantity: 0, returnedToSupplier: true } });
           if (!taken) throw new Error(`הפאה ${item.description} לא נמצאת אצלך`);
           undo.push(() => Wig.updateOne({ _id: id }, { $set: { quantity: 1 }, $unset: { returnedToSupplier: 1 } }));
-        } else if (item.kind === "Product") {
+        } else if (item.kind === "Product" && !item.noStock) {
           await takeProduct(item.refs[0], item.quantity, undo);
         }
       }
     },
   };
-};
-
-const undoAll = async (undo: Undo[]) => {
-  for (const step of undo.reverse()) await step();
 };
 
 // הוספת תנועה.
@@ -298,12 +292,13 @@ export const deletePurchase = async (req: Request, res: Response) => {
     const wigs = await Wig.find({ _id: { $in: wigIds }, quantity: 1 });
     if (wigs.length !== wigIds.length) throw new Error("אי אפשר למחוק: חלק מהפאות כבר לא נמצאות אצלך");
     for (const item of purchase.items) {
-      if (item.kind === "Product") await takeProduct(item.refs[0], item.quantity, undo);
+      if (item.kind === "Product" && !item.noStock) await takeProduct(item.refs[0], item.quantity, undo);
     }
     purchase.deleteOne();
     await supplier.save();
     undo.length = 0;
     await Wig.deleteMany({ _id: { $in: wigIds } });
+    await reopenForPurchase(purchase._id);
     res.json(withSummary(supplier));
   } catch (err) {
     await undoAll(undo);
