@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { authApi } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
+import ForgotPasswordForm from "../components/ForgotPasswordForm";
 
 export default function LoginPage() {
   const { token, login } = useAuth();
@@ -12,6 +13,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   if (token) {
     const from = (location.state as { from?: string })?.from || "/";
@@ -32,6 +34,14 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
+
+  if (forgot) {
+    return (
+      <div className="login-page">
+        <ForgotPasswordForm onBack={() => { setForgot(false); setError(""); setPassword(""); }} />
+      </div>
+    );
+  }
 
   return (
     <div className="login-page">
@@ -70,6 +80,7 @@ export default function LoginPage() {
         <button type="submit" disabled={loading}>
           {loading ? "מתחברת..." : "כניסה"}
         </button>
+        <button type="button" className="link-btn" onClick={() => setForgot(true)}>שכחתי סיסמה</button>
       </form>
     </div>
   );

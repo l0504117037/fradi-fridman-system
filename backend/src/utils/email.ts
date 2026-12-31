@@ -34,7 +34,10 @@ export async function sendHoursReport(toEmail: string, name: string, period: str
   });
 }
 
-export async function sendResetCode(toEmail: string, code: string): Promise<void> {
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export async function sendResetCode(toEmail: string, username: string, code: string): Promise<void> {
   await transporter.sendMail({
     from: process.env.SMTP_FROM,
     to: toEmail,
@@ -43,6 +46,7 @@ export async function sendResetCode(toEmail: string, code: string): Promise<void
       <div dir="rtl" style="font-family: Arial, sans-serif; max-width: 400px; margin: auto; padding: 24px; border: 1px solid #eee; border-radius: 8px;">
         <h2 style="color: #333;">איפוס סיסמא</h2>
         <p>קיבלנו בקשה לאיפוס הסיסמא שלך.</p>
+        <p>שם המשתמש שלך: <strong>${escapeHtml(username)}</strong></p>
         <p>הקוד שלך לאיפוס הסיסמא הוא:</p>
         <div style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #4a90e2; text-align: center; padding: 16px 0;">
           ${code}

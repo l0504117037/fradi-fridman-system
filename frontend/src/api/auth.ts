@@ -25,5 +25,5 @@ export const authApi = {
   forgotPassword: (email: string) =>
     publicRequest<{ message: string }>("/forgot-password", { email }),
   resetPassword: (email: string, code: string, newPassword: string) =>
-    publicRequest<{ message: string }>("/reset-password", { email, code, newPassword }),
+    publicRequest<{ message: string; username: string }>("/reset-password", { email, code, newPassword }),
 };

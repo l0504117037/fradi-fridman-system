@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -53,72 +54,102 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+const RESET_MINUTES = 15;
+const MAX_RESET_ATTEMPTS = 5; // ניחושים לכל קוד
+const MAX_RESET_REQUESTS = 10; // קודים לכל כתובת ביממה
+const DAY_MS = 24 * 60 * 60 * 1000;
+const resetRequests = new Map<string, number[]>();
+
+const normalizeEmail = (value: unknown): string =>
+  typeof value === "string" ? value.trim().toLowerCase() : "";
+
+// סופר גם כתובות שלא קיימות, כדי שלא יהיה אפשר לגלות מי רשומה במערכת
+const allowResetRequest = (email: string): boolean => {
+  const since = Date.now() - DAY_MS;
+  for (const [key, times] of resetRequests) {
+    if (times[times.length - 1] < since) resetRequests.delete(key);
+  }
+  const recent = (resetRequests.get(email) ?? []).filter((t) => t > since);
+  if (recent.length >= MAX_RESET_REQUESTS) return false;
+  resetRequests.set(email, [...recent, Date.now()]);
+  return true;
+};
+
 // POST /api/auth/forgot-password
 export const forgotPassword = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email } = req.body;
+    const email = normalizeEmail(req.body?.email);
     if (!email) {
       res.status(400).json({ error: "נדרשת כתובת מייל" });
       return;
     }
-
-    const user = await User.findOne({ email: email.toLowerCase() });
-    // Always respond with success to avoid user enumeration
-    if (!user) {
-      res.json({ message: "אם הכתובת קיימת במערכת, נשלח אליה קוד" });
+    if (!allowResetRequest(email)) {
+      res.status(429).json({ error: "נשלחו כבר הרבה קודים לכתובת הזאת. יש לנסות שוב מחר" });
       return;
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const hashed = await bcrypt.hash(code, 10);
+    // אותה כתובת יכולה להיות רשומה לכמה משתמשות, ולכן כל אחת מקבלת קוד משלה עם שם המשתמש
+    for (const user of await User.find({ email })) {
+      const code = randomInt(100000, 1000000).toString();
+      user.resetCode = await bcrypt.hash(code, 10);
+      user.resetCodeExpiry = new Date(Date.now() + RESET_MINUTES * 60 * 1000);
+      user.resetAttempts = 0;
+      await user.save();
+      await sendResetCode(user.email, user.username, code);
+    }
 
-    user.resetCode = hashed;
-    user.resetCodeExpiry = new Date(Date.now() + 15 * 60 * 1000);
-    await user.save();
-
-    await sendResetCode(user.email, code);
-
+    // אותה תשובה גם כשהכתובת לא קיימת
     res.json({ message: "אם הכתובת קיימת במערכת, נשלח אליה קוד" });
   } catch (err) {
-    res.status(500).json({ error: getErrorMessage(err) });
+    console.error("forgot-password failed:", getErrorMessage(err));
+    res.status(500).json({ error: "שליחת המייל לא הצליחה. יש לנסות שוב בעוד כמה דקות" });
   }
 };
 
 // POST /api/auth/reset-password
 export const resetPassword = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, code, newPassword } = req.body;
-    if (!email || !code || !newPassword) {
-      res.status(400).json({ error: "נדרשים מייל, קוד ו-סיסמא חדשה" });
+    const { code, newPassword } = req.body ?? {};
+    const email = normalizeEmail(req.body?.email);
+    if (!email || typeof code !== "string" || !code || typeof newPassword !== "string") {
+      res.status(400).json({ error: "נדרשים מייל, קוד וסיסמא חדשה" });
+      return;
+    }
+    if (newPassword.length < 6) {
+      res.status(400).json({ error: "הסיסמא חייבת להכיל לפחות 6 תווים" });
       return;
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
-    if (!user || !user.resetCode || !user.resetCodeExpiry) {
-      res.status(400).json({ error: "קוד לא תקין או שפג תוקפו" });
+    for (const { _id } of await User.find({ email }, { _id: 1 })) {
+      // הניסיון נספר לפני הבדיקה, כדי שגם ניחושים במקביל לא יעברו את המגבלה
+      const user = await User.findOneAndUpdate(
+        {
+          _id,
+          resetCode: { $ne: null },
+          resetCodeExpiry: { $gt: new Date() },
+          resetAttempts: { $not: { $gte: MAX_RESET_ATTEMPTS } },
+        },
+        { $inc: { resetAttempts: 1 } },
+        { new: true }
+      );
+      if (!user?.resetCode || !(await bcrypt.compare(code.trim(), user.resetCode))) continue;
+
+      const updated = await User.updateOne(
+        { _id, resetCode: user.resetCode }, // הקוד טוב לפעם אחת בלבד
+        {
+          $set: { passwordHash: await bcrypt.hash(newPassword, 10), resetCode: null, resetCodeExpiry: null },
+          $inc: { tokenVersion: 1 }, // מנתק מכשירים מחוברים
+        }
+      );
+      if (updated.modifiedCount === 0) continue;
+      res.json({ message: "הסיסמא עודכנה בהצלחה", username: user.username });
       return;
     }
 
-    if (new Date() > user.resetCodeExpiry) {
-      res.status(400).json({ error: "פג תוקף הקוד — יש לבקש קוד חדש" });
-      return;
-    }
-
-    const valid = await bcrypt.compare(code, user.resetCode);
-    if (!valid) {
-      res.status(400).json({ error: "קוד לא נכון" });
-      return;
-    }
-
-    user.passwordHash = await bcrypt.hash(newPassword, 10);
-    user.resetCode = null;
-    user.resetCodeExpiry = null;
-    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // מנתק מכשירים מחוברים
-    await user.save();
-
-    res.json({ message: "הסיסמא עודכנה בהצלחה" });
+    res.status(400).json({ error: "הקוד לא נכון או שפג תוקפו. אפשר לבקש קוד חדש" });
   } catch (err) {
-    res.status(500).json({ error: getErrorMessage(err) });
+    console.error("reset-password failed:", getErrorMessage(err));
+    res.status(500).json({ error: "החלפת הסיסמא לא הצליחה. יש לנסות שוב" });
   }
 };
 

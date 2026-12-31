@@ -8,6 +8,7 @@ export interface IUser extends Document {
   tokenVersion: number; // עולה בכל שינוי סיסמה, וכך מנתק את כל המכשירים
   resetCode: string | null;
   resetCodeExpiry: Date | null;
+  resetAttempts: number; // ניסיונות להקליד את הקוד הנוכחי
 }
 
 const UserSchema: Schema = new Schema(
@@ -19,6 +20,7 @@ const UserSchema: Schema = new Schema(
     tokenVersion: { type: Number, default: 0 },
     resetCode: { type: String, default: null },
     resetCodeExpiry: { type: Date, default: null },
+    resetAttempts: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
